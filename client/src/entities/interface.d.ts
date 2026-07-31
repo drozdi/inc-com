@@ -62,7 +62,11 @@ interface IAccountParticipant {
 
 	id: number;
 
-	login: string;
+	name: string;
+
+	email: string | null;
+
+	login?: string | null;
 
 }
 
@@ -123,6 +127,10 @@ interface ITransfer {
 	outgoingTransactionId: number | null;
 
 	incomingTransactionId: number | null;
+
+	outgoingCategoryId: number | null;
+
+	incomingCategoryId: number | null;
 
 }
 

@@ -1,13 +1,22 @@
 security:
     # https://symfony.com/doc/current/security.html#registering-the-user-hashing-passwords
     password_hashers:
-        Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface: 'auto'
+        # Legacy xos DB: 32-char MD5 hex → auto upgrades to bcrypt/argon on login
+        legacy_md5:
+            algorithm: md5
+            encode_as_base64: false
+            iterations: 1
+        Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface:
+            algorithm: auto
+            migrate_from:
+                - legacy_md5
     # https://symfony.com/doc/current/security.html#loading-the-user-the-user-provider
     providers:
-        main_user_provider:
-            entity:
-                class: Main\Entity\User
-                property: email
+        # JWT username = User::getUserIdentifier() = email
+        email_user_provider:
+            id: App\Security\UserProvider\EmailUserProvider
+        login_user_provider:
+            id: App\Security\UserProvider\LoginUserProvider
     firewalls:
         dev:
             pattern: ^/(_(profiler|wdt)|css|images|js)/
@@ -15,6 +24,8 @@ security:
         login:
             pattern: ^/api/login
             stateless: true
+            provider: email_user_provider
+            user_checker: App\Security\UserChecker
             json_login:
                 check_path: /api/login
                 username_path: username
@@ -24,12 +35,16 @@ security:
         refresh:
             pattern: ^/api/token/refresh
             stateless: true
+            provider: email_user_provider
+            user_checker: App\Security\UserChecker
             refresh_jwt:
                 check_path: /api/token/refresh
 
         api:
             pattern: ^/api
             stateless: true
+            provider: email_user_provider
+            user_checker: App\Security\UserChecker
             jwt: ~
             #logout:
             #    path: /api/logout

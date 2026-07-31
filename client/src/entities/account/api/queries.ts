@@ -155,11 +155,11 @@ export function useAccountAddUser() {
 	return useMutation({
 		mutationFn: ({
 			id,
-			login,
+			email,
 		}: {
 			id: IAccount['id'];
-			login: string;
-		}) => requestAccountAddUser(id, { login }),
+			email: string;
+		}) => requestAccountAddUser(id, { email }),
 		onSuccess: (_data, variables) => {
 			queryClient.invalidateQueries({
 				queryKey: [ACCOUNTS_KEY, variables.id],

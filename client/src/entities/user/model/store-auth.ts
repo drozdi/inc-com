@@ -1,4 +1,5 @@
 import { api } from '@/shared/api';
+import { canAccessInccomFromRoles } from '@/shared/lib/inccom-access';
 import { notification } from '@/shared/notification';
 import { getterZustandMiddleware } from '@/shared/stores';
 import { getErrorMessage } from '@/shared/utils/error';
@@ -6,6 +7,7 @@ import { create } from 'zustand';
 import {
 	mapRegisterResponseToUser,
 	requestAuthenticationLogin,
+	requestAuthMe,
 	requestAuthRegister,
 } from '../api/auth';
 import type { IRegisterRequest } from '../model/types';
@@ -21,17 +23,27 @@ export const useStoreAuth = create<IStoreAuth>(
 		clearAuth() {
 			set({
 				isAuthenticated: false,
+				isLoading: false,
 			});
 			api.clearTokens();
 		},
 		async load() {
-			const isAuthenticated =
-				!!api.getRefreshToken() && !!api.getAccessToken();
-			set({
-				isAuthenticated,
-			});
-			if (!isAuthenticated) {
+			const hasTokens = !!api.getRefreshToken() && !!api.getAccessToken();
+			if (!hasTokens) {
+				set({ isAuthenticated: false, isLoading: false });
 				api.clearTokens();
+				return;
+			}
+			set({ isLoading: true });
+			try {
+				const me = await requestAuthMe();
+				if (!canAccessInccomFromRoles(me.roles)) {
+					get().clearAuth();
+					return;
+				}
+				set({ isAuthenticated: true, isLoading: false });
+			} catch {
+				get().clearAuth();
 			}
 		},
 		async login(username, password) {
@@ -44,8 +56,14 @@ export const useStoreAuth = create<IStoreAuth>(
 					username,
 					password,
 				});
-				api.setAccessToken(response.token);
-				api.setRefreshToken(response.refresh_token);
+				api.setTokens(response.token, response.refresh_token);
+				const me = await requestAuthMe();
+				if (!canAccessInccomFromRoles(me.roles)) {
+					api.clearTokens();
+					notification.error('Нет доступа к приложению «Доходы и расходы»');
+					set({ isLoading: false });
+					return false;
+				}
 				set({
 					isAuthenticated: true,
 					isLoading: false,
@@ -53,6 +71,7 @@ export const useStoreAuth = create<IStoreAuth>(
 				return true;
 			} catch (e: unknown) {
 				console.error(e);
+				api.clearTokens();
 				const error = getErrorMessage(e, 'Ошибка входа');
 				notification.error(error);
 				set({
@@ -70,7 +89,7 @@ export const useStoreAuth = create<IStoreAuth>(
 			try {
 				const response = await requestAuthRegister(data);
 				const user = mapRegisterResponseToUser(response, data);
-				const loggedIn = await get().login(data.login, data.password);
+				const loggedIn = await get().login(data.email || data.login, data.password);
 				if (loggedIn) {
 					set({ isLoading: false });
 					return { user };

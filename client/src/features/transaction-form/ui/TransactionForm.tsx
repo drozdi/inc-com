@@ -1,4 +1,4 @@
-import { useAccountsQuery } from '@/entities/account';
+import { useAccountsQuery, useEnumsTypeAccount } from '@/entities/account';
 import {
 	useTransactionCreate,
 	useTransactionQuery,
@@ -10,6 +10,12 @@ import {
 import { useTransactionCategoriesQuery } from '@/entities/transaction-category';
 import { QrScannerModal } from '@/features/qr-scanner';
 import type { ParsedFiscalQr } from '@/shared/lib/parse-fiscal-qr';
+import {
+	AccountColorDot,
+	buildAccountSelectOptions,
+	getAccountOptionColor,
+	renderAccountSelectOption,
+} from '@/shared/lib/format-account-select-label';
 import {
 	calculateExpenseAmount,
 	confirmNegativeBalance,
@@ -108,6 +114,7 @@ export function TransactionForm({
 	const accountId = form.values.accountId ? Number(form.values.accountId) : 0;
 
 	const { data: accountsData, isLoading: isAccountsLoading } = useAccountsQuery();
+	const accountTypes = useEnumsTypeAccount();
 	const { data: categoriesData, isFetching: isCategoriesFetching } =
 		useTransactionCategoriesQuery(
 		{ accountId, limit: 100, offset: 0 },
@@ -119,11 +126,11 @@ export function TransactionForm({
 
 	const accountOptions = useMemo(
 		() =>
-			(accountsData?.items ?? []).map((account) => ({
-				value: String(account.id),
-				label: account.label,
-			})),
-		[accountsData?.items],
+			buildAccountSelectOptions(
+				accountsData?.items ?? [],
+				accountTypes.findLabelByCode,
+			),
+		[accountsData?.items, accountTypes.findLabelByCode],
 	);
 
 	const categoryOptions = useMemo(
@@ -315,6 +322,16 @@ export function TransactionForm({
 					{...accountIdProps}
 					searchable
 					required
+					renderOption={renderAccountSelectOption}
+					leftSection={
+						<AccountColorDot
+							color={getAccountOptionColor(
+								accountOptions,
+								form.values.accountId,
+							)}
+						/>
+					}
+					leftSectionPointerEvents="none"
 					placeholder={
 						isAccountsLoading && !accountOptions.length
 							? 'Загрузка…'

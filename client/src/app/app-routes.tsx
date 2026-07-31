@@ -164,21 +164,14 @@ export function AppRouters() {
 				},
 
 				{
-
 					path: 'transactions',
-
 					element: <Outlet />,
-
 					children: [
-
+						{ path: '', element: <TransactionsListPage /> },
 						{ path: 'new', element: <TransactionCreatePage /> },
-
 						{ path: ':id/edit', element: <TransactionEditPage /> },
-
 					],
-
 				},
-
 				{
 
 					path: 'transfers',

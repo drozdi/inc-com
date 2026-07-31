@@ -1,68 +1,37 @@
-import { useStoreAuth, useStoreUserProfile } from '@/entities/user';
-
-import { useStoreAccounts } from '@/entities/account';
-
+import {
+	ACCOUNTS_LIST_PARAMS,
+	ACCOUNTS_LIST_QUERY_KEY,
+	requestAccountList,
+} from '@/entities/account';
 import { useStoreCategories } from '@/entities/transaction-category';
-
-import { useQueryLoading } from '@/shared/hooks';
-
+import { useStoreAuth, useStoreUserProfile } from '@/entities/user';
+import { queryClient } from '@/shared/api';
 import { Loading } from '@/shared/ui';
-
 import { useEffect } from 'react';
-
-
-
 export function AppLoader({ children }: { children: React.ReactNode }) {
-
-	const storeAccounts = useStoreAccounts();
-
-	const storeCategories = useStoreCategories();
-
-	const storeAuth = useStoreAuth();
-
-	const storeUserProfile = useStoreUserProfile();
-
-	const isLoading = useQueryLoading(
-
-		storeAuth,
-
-		storeUserProfile,
-
-		storeAccounts,
-
-		storeCategories,
-
-	);
-
-	storeAuth.load();
+	const isAuthLoading = useStoreAuth((s) => s.isLoading);
+	const isAuthenticated = useStoreAuth((s) => s.isAuthenticated);
 
 	useEffect(() => {
+		void useStoreAuth.getState().load();
+	}, []);
 
-		if (storeAuth.isAuthenticated) {
-
-			storeUserProfile.load(true);
-
-			storeAccounts.load(true);
-
-			storeCategories.load(true);
-
-		} else {
-
-			storeUserProfile.reset();
-
+	useEffect(() => {
+		if (!isAuthenticated) {
+			useStoreUserProfile.getState().reset();
+			return;
 		}
-
-	}, [storeAuth.isAuthenticated]);
+		void useStoreUserProfile.getState().load(true);
+		void queryClient.prefetchQuery({
+			queryKey: ACCOUNTS_LIST_QUERY_KEY,
+			queryFn: () => requestAccountList(ACCOUNTS_LIST_PARAMS),
+		});
+		void useStoreCategories.getState().load(true);
+	}, [isAuthenticated]);
 
 	return (
-
-		<Loading active={isLoading} keepMounted>
-
+		<Loading active={isAuthLoading} keepMounted>
 			{children}
-
 		</Loading>
-
 	);
-
 }
-

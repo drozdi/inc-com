@@ -14,7 +14,7 @@ import { invalidateAccountBalances } from '@/shared/api/invalidate-balances';
 
 import { defaultTransfer } from '../model/defaults';
 
-import type { ITransferPayload } from '../model/types';
+import type { ITransfer, ITransferPayload } from '../model/types';
 
 import {
 

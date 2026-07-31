@@ -41,10 +41,10 @@ export const SignInForm = (props: React.ComponentProps<typeof Box>) => {
 			>
 				<Loading active={isLoading} keepMounted>
 					<TextInput
-						label="Login"
-						placeholder="Login"
-						type="text"
-						autoComplete="login"
+						label="Email"
+						placeholder="Email"
+						type="email"
+						autoComplete="email"
 						required
 						{...form.getInputProps('username')}
 					/>

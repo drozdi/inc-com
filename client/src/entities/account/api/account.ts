@@ -3,6 +3,7 @@ import { parsePaginatedResponse } from '@/shared/api/parse-paginated-response';
 import type { PaginatedResponse } from '@/shared/types';
 import type { ApiAccount } from '@/shared/types/api';
 import { mapAccountFromApi, mapAccountToApi } from '@/shared/types/api';
+import type { IAccountParticipant } from '../model/types';
 
 function toLegacyListResponse<T>(
 	paginated: PaginatedResponse<T>,
@@ -78,9 +79,9 @@ export async function requestAccountDelete(
 
 export async function requestAccountAddUser(
 	id: IAccount['id'],
-	data: { login: string },
-): Promise<{ userId: number; login: string }> {
-	const res = await api.post<{ userId: number; login: string }>(
+	data: { email: string },
+): Promise<IAccountParticipant> {
+	const res = await api.post<IAccountParticipant>(
 		`/accounts/${id}/users`,
 		data,
 	);

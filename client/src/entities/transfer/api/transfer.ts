@@ -4,7 +4,11 @@ import type { PaginatedResponse } from '@/shared/types';
 
 import type { ApiTransfer } from '@/shared/types/api';
 
-import type { ITransferFilters, ITransferPayload } from '../model/types';
+import type {
+	ITransfer,
+	ITransferFilters,
+	ITransferPayload,
+} from '../model/types';
 
 
 

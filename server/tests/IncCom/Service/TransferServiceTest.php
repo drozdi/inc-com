@@ -169,8 +169,8 @@ final class TransferServiceTest extends TestCase
         $fromAccount = $this->createAccount(1);
         $toAccount = $this->createAccount(2);
         $author = $this->createUser(10);
-        $outgoingCategory = $this->createCategory(5, $fromAccount, 'transfer');
-        $incomingCategory = $this->createCategory(6, $toAccount, 'transfer');
+        $outgoingCategory = $this->createCategory(5, $fromAccount, 'expense');
+        $incomingCategory = $this->createCategory(6, $toAccount, 'income');
 
         $accountRepository = $this->createMock(AccountRepository::class);
         $accountRepository->method('find')->willReturnMap([
@@ -214,7 +214,7 @@ final class TransferServiceTest extends TestCase
     {
         $fromAccount = $this->createAccount(1);
         $toAccount = $this->createAccount(2);
-        $wrongCategory = $this->createCategory(5, $toAccount, 'transfer');
+        $wrongCategory = $this->createCategory(5, $toAccount, 'expense');
 
         $accountRepository = $this->createMock(AccountRepository::class);
         $accountRepository->method('find')->willReturnMap([

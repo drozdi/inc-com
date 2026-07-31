@@ -7,6 +7,9 @@ use Doctrine\ORM\Mapping as ORM;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\Common\Collections\ArrayCollection;
 
+use Main\Entity\User\Access;
+use Main\Entity\User\Group as UserGroup;
+use Main\Entity\Group as MainGroup;
 use Main\Repository\UserRepository;
 
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
@@ -42,7 +45,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, LegacyP
     #[ORM\Column(name: 'last_login', type: Types::DATETIME_MUTABLE, nullable: true)]
     private ?\DateTimeInterface $lastLogin = null;
 
-    #[ORM\Column(name: 'email', length: 255, nullable: true)]
+    #[ORM\Column(name: 'email', length: 255, nullable: true, unique: true)]
     #[Assert\Email(
         message: 'Email {{ value }} не является валидным email.',
     )]
@@ -112,6 +115,19 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, LegacyP
     #[ORM\JoinColumn(name: 'parent_id', referencedColumnName: 'id', nullable: true, onDelete: "SET NULL")]
     private ?self $parent = null;
 
+    #[ORM\ManyToOne(targetEntity: OU::class)]
+    #[ORM\JoinColumn(name: "ou_id", referencedColumnName: 'id', nullable: true, onDelete: "SET NULL")]
+    private ?OU $ou = null;
+
+    #[ORM\OneToMany(mappedBy: 'user', targetEntity: Access::class)]
+    private Collection $accesses;
+
+    #[ORM\OneToMany(mappedBy: 'user', targetEntity: UserGroup::class)]
+    private Collection $groups;
+
+    //#[ORM\OneToMany(mappedBy: 'user', targetEntity: StoredAuth::class)]
+    private Collection $storedAuths;
+
     /**
      * @var string[]
      */
@@ -126,6 +142,9 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, LegacyP
 
     public function __construct () {
         $this->children = new ArrayCollection();
+        $this->accesses = new ArrayCollection();
+        $this->groups = new ArrayCollection();
+        $this->storedAuths = new ArrayCollection();
     }
     public function getId(): ?int {
         return $this->id;
@@ -157,13 +176,6 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, LegacyP
 
         return $this;
     }
-    public function getStoredHash (): ?string {
-        return $this->storedHash;
-    }
-    public function setStoredHash (?string$storedHash): self {
-        $this->storedHash = $storedHash;
-        return $this;
-    }
     public function getDateRegister(?string $format = null): \DateTimeInterface|string|null {
         if (null != $format && null != $this->dateRegister) {
             return $this->dateRegister->format($format);
@@ -192,7 +204,24 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, LegacyP
         return $this;
     }
     public function isActive (): bool {
-        return $this->active;
+        return true === $this->active;
+    }
+
+    public function isAccountEnabled(): bool
+    {
+        if (!$this->isActive()) {
+            return false;
+        }
+
+        $now = new \DateTimeImmutable();
+        if ($this->activeFrom instanceof \DateTimeInterface && $this->activeFrom > $now) {
+            return false;
+        }
+        if ($this->activeTo instanceof \DateTimeInterface && $this->activeTo < $now) {
+            return false;
+        }
+
+        return true;
     }
     public function setActive (bool$active): self {
         $this->active = $active;
@@ -223,6 +252,13 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, LegacyP
     }
     public function setLoocked (bool$loocked): self {
         $this->loocked = $loocked;
+        return $this;
+    }
+    public function getStoredHash (): ?string {
+        return $this->storedHash;
+    }
+    public function setStoredHash (?string$storedHash): self {
+        $this->storedHash = $storedHash;
         return $this;
     }
     public function getCheckword (): ?string {
@@ -311,6 +347,14 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, LegacyP
         return $this;
     }
 
+    public function getOu(): ?OU {
+        return $this->ou;
+    }
+    public function setOu(?OU $ou): self {
+        $this->ou = $ou;
+        return $this;
+    }
+
     public function setParent (?self $parent = null): self {
         if ($this->parent && $this->parent !== $parent) {
             $this->parent->removeChild($this);
@@ -345,8 +389,97 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, LegacyP
         }
         return $this;
     }
+
+    /**
+     * @return Collection<int, UserGroup>
+     */
+    public function getGroups(): Collection {
+        return $this->groups;
+    }
+    public function addGroup(UserGroup $group): self {
+        if (!$this->groups->contains($group)) {
+            $this->groups->add($group);
+            $group->setUser($this);
+        }
+        return $this;
+    }
+    public function removeGroup(UserGroup $group): self {
+        if ($this->groups->removeElement($group)) {
+            // set the owning side to null (unless already changed)
+            if ($group->getUser() === $this) {
+                $group->setUser(null);
+            }
+        }
+        return $this;
+    }
+    public function newGroup (MainGroup $group): UserGroup {
+        $this->addGroup($gu = new UserGroup());
+        $gu->setGroup($group);
+        return $gu;
+    }
+    public function isInclude (MainGroup $group): bool {
+        $res = false;
+        foreach ($this->groups as $ug) {
+            $res = $res || $ug->isGroup($group);
+        }
+        return $res;
+    }
+
+
+    /**
+     * @return Collection<int, StoredAuth>
+     */
+    public function getStoredAuths(): Collection {
+        return $this->storedAuths;
+    }
+    public function addStoredAuth(StoredAuth $storedAuth): self {
+        if (!$this->storedAuths->contains($storedAuth)) {
+            $this->storedAuths->add($storedAuth);
+            $storedAuth->setUser($this);
+        }
+        return $this;
+    }
+    public function removeStoredAuth(StoredAuth $storedAuth): self {
+        if ($this->storedAuths->removeElement($storedAuth)) {
+            // set the owning side to null (unless already changed)
+            if ($storedAuth->getUser() === $this) {
+                $storedAuth->setUser(null);
+            }
+        }
+
+        return $this;
+    }
+
+    /**
+     * @return Collection<int, Access>
+     */
+    public function getAccesses (): Collection {
+        return $this->accesses;
+    }
+    public function addAccess(Access $access): self {
+        if (!$this->accesses->contains($access)) {
+            $this->accesses->add($access);
+            $access->setUser($this);
+        }
+        return $this;
+    }
+    public function removeAccess(Access $access): self {
+        if ($this->accesses->removeElement($access)) {
+            // set the owning side to null (unless already changed)
+            if ($access->getUser() === $this) {
+                $access->setUser(null);
+            }
+        }
+        return $this;
+    }
+    public function newAccess (Claimant $claimant): Access {
+        $this->addAccess($access = new User\Access());
+        $access->setClaimant($claimant);
+        return $access;
+    }
+
     public function getRoles(): array {
-        $roles = $this->roles;
+        $roles = isset($this->roles) ? $this->roles : [];
         // guarantee every user at least has ROLE_USER
         $roles[] = self::ROLE_USER;
         return array_unique($roles);
@@ -362,6 +495,10 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, LegacyP
             return;
         }
 
+        if (!isset($this->roles)) {
+            $this->roles = [];
+        }
+
         if (!\in_array($role, $this->roles, true)) {
             $this->roles[] = $role;
         }
@@ -371,14 +508,14 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, LegacyP
     }
 
     public function getOptions (): array {
-        return $this->options;
+        return isset($this->options) ? $this->options : [];
     }
     public function setOptions (array $options): self {
         $this->options = $options;
         return $this;
     }
     public function addOptions (array $options): self {
-        $this->options = array_merge($this->options, $options);
+        $this->options = array_merge($this->getOptions(), $options);
         return $this;
     }
     public function getOption (string $name, $default = null): mixed {
@@ -404,7 +541,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, LegacyP
         // $this->plainPassword = null;
     }
     public function getUserIdentifier(): string {
-        return (string)$this->email;
+        return (string) ($this->email ?? '');
     }
 
     public function setSalt(?string $salt): self {
@@ -412,7 +549,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, LegacyP
         return $this;
     }
     public function getSalt(): ?string {
-        return null;
+        return $this->salt;
     }
 
     public function prePersist(): void {
@@ -424,7 +561,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, LegacyP
 
 
     public function __toString(): string {
-        return sprintf("%s (%s)", $this->email, $this->alias);
+        return sprintf("%s (%s)", $this->login, $this->alias);
     }
     /**
      * @return mixed[]
