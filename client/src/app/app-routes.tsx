@@ -24,6 +24,8 @@ import { ItemCategoriesPage } from '@/pages/item-categories';
 
 import { ItemFormPage, ItemsListPage } from '@/pages/items';
 
+import { LkPage } from '@/pages/lk';
+
 import { MainPage } from '@/pages/main-page';
 
 import {
@@ -121,6 +123,8 @@ export function AppRouters() {
 					element: <MainPage />,
 
 				},
+
+				{ path: 'lk', element: <LkPage /> },
 
 				{
 

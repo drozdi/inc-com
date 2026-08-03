@@ -6,9 +6,9 @@ export function PersonalLink() {
 	const navigate = useNavigate();
 	return (
 		<ActionIcon
-			onClick={() => navigate("/lk")}
+			onClick={() => navigate('/lk')}
 			variant="default"
-			aria-label="Toggle color scheme"
+			aria-label="Настройки пользователя"
 			size="xl"
 			radius="100%"
 		>

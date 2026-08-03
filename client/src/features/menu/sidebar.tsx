@@ -101,12 +101,14 @@ function NavbarLink({
 	active,
 	path,
 	mini = false,
+	onNavigate,
 }: {
 	icon: React.ReactNode;
 	label: string;
 	active: boolean;
 	path: string;
 	mini?: boolean;
+	onNavigate?: () => void;
 }) {
 	return (
 		<Tooltip
@@ -118,7 +120,16 @@ function NavbarLink({
 			<Group
 				justify="space-between"
 				gap={0}
-				renderRoot={(props) => <Link {...props} to={path} />}
+				renderRoot={(props) => (
+					<Link
+						{...props}
+						to={path}
+						onClick={(event) => {
+							props.onClick?.(event);
+							onNavigate?.();
+						}}
+					/>
+				)}
 				className={classes['link']}
 				data-active={active || undefined}
 				aria-label={label}
@@ -134,7 +145,13 @@ function NavbarLink({
 	);
 }
 
-export const MainMenu = ({ mini = false }: { mini?: boolean }) => {
+export const MainMenu = ({
+	mini = false,
+	onNavigate,
+}: {
+	mini?: boolean;
+	onNavigate?: () => void;
+}) => {
 	const location = useLocation();
 
 	const isActive = useCallback(
@@ -158,6 +175,7 @@ export const MainMenu = ({ mini = false }: { mini?: boolean }) => {
 			label={nav.label}
 			path={nav.path}
 			active={isActive(nav)}
+			onNavigate={onNavigate}
 		/>
 	));
 };

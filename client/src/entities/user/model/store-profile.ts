@@ -3,8 +3,8 @@ import { notification } from '@/shared/notification';
 import { getterZustandMiddleware } from '@/shared/stores';
 import { getErrorMessage } from '@/shared/utils/error';
 import { create } from 'zustand';
-import { mapAuthMeToUser, requestAuthMe } from '../api/auth';
 import {
+	requestUserProfileGet,
 	requestUserProfileDelete,
 	requestUserProfileUpdate,
 	requestUserProfileUpdatePassword,
@@ -37,10 +37,7 @@ export const useStoreUserProfile = create<IStoreUserProfile>(
 			try {
 				const userData = await queryClient.fetchQuery({
 					queryKey: ['user-profile'],
-					queryFn: async () => {
-						const response = await requestAuthMe();
-						return mapAuthMeToUser(response);
-					},
+					queryFn: () => requestUserProfileGet(),
 				});
 
 				set({
@@ -60,11 +57,19 @@ export const useStoreUserProfile = create<IStoreUserProfile>(
 		},
 		async update(userData: IUser) {
 			set({
-				isLoading: false,
+				isLoading: true,
 				error: '',
 			});
 			try {
-				const response = await requestUserProfileUpdate(userData);
+				const response = await requestUserProfileUpdate({
+					email: userData.email,
+					alias: userData.alias || userData.first_name || userData.email,
+					first_name: userData.first_name,
+					second_name: userData.second_name,
+					patronymic: userData.patronymic,
+					description: userData.description,
+					phone: userData.phone,
+				});
 				set({
 					isLoading: false,
 					userData: {
@@ -72,6 +77,8 @@ export const useStoreUserProfile = create<IStoreUserProfile>(
 						...response,
 					},
 				});
+				queryClient.setQueryData(['user-profile'], response);
+				notification.success('Профиль сохранён');
 				return response;
 			} catch (e: unknown) {
 				console.error(e);
@@ -86,19 +93,24 @@ export const useStoreUserProfile = create<IStoreUserProfile>(
 		},
 		async updatePassword(oldPassword: string, newPassword: string) {
 			set({
-				isLoading: false,
+				isLoading: true,
 				error: '',
 			});
 
 			try {
-				await requestUserProfileUpdatePassword(oldPassword, newPassword);
+				await requestUserProfileUpdatePassword(
+					oldPassword,
+					newPassword,
+					newPassword,
+				);
 				set({
 					isLoading: false,
 				});
+				notification.success('Пароль изменён');
 				return true;
 			} catch (e: unknown) {
 				console.log(e);
-				const error = getErrorMessage(e, 'Ошибка обновления');
+				const error = getErrorMessage(e, 'Ошибка обновления пароля');
 				notification.error(error);
 				set({
 					isLoading: false,
