@@ -6,11 +6,15 @@ import {
 import { useStoreCategories } from '@/entities/transaction-category';
 import { useStoreAuth, useStoreUserProfile } from '@/entities/user';
 import { queryClient } from '@/shared/api';
+import { hydrateThemeFromServer } from '@/shared/lib/theme';
 import { Loading } from '@/shared/ui';
+import { useMantineColorScheme } from '@mantine/core';
 import { useEffect } from 'react';
+
 export function AppLoader({ children }: { children: React.ReactNode }) {
 	const isAuthLoading = useStoreAuth((s) => s.isLoading);
 	const isAuthenticated = useStoreAuth((s) => s.isAuthenticated);
+	const { setColorScheme } = useMantineColorScheme();
 
 	useEffect(() => {
 		void useStoreAuth.getState().load();
@@ -27,7 +31,12 @@ export function AppLoader({ children }: { children: React.ReactNode }) {
 			queryFn: () => requestAccountList(ACCOUNTS_LIST_PARAMS),
 		});
 		void useStoreCategories.getState().load(true);
-	}, [isAuthenticated]);
+		void hydrateThemeFromServer().then((theme) => {
+			if (theme) {
+				setColorScheme(theme);
+			}
+		});
+	}, [isAuthenticated, setColorScheme]);
 
 	return (
 		<Loading active={isAuthLoading} keepMounted>

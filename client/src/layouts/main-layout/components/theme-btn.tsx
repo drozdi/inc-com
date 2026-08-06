@@ -1,18 +1,46 @@
-import { ActionIcon, useComputedColorScheme, useMantineColorScheme } from '@mantine/core'
-import { TbMoon, TbSun } from 'react-icons/tb'
+import {
+	ActionIcon,
+	useComputedColorScheme,
+	useMantineColorScheme,
+} from '@mantine/core';
+import { TbMoon, TbSun } from 'react-icons/tb';
+import { useStoreAuth } from '@/entities/user';
+import {
+	persistThemeToServer,
+	type ThemePreference,
+	writeStoredTheme,
+} from '@/shared/lib/theme';
 
 export function ThemeBtn() {
-	const { setColorScheme } = useMantineColorScheme()
+	const { setColorScheme } = useMantineColorScheme();
 	const computedColorScheme = useComputedColorScheme('light', {
 		getInitialValueInEffect: true,
-	})
+	});
+	const isAuthenticated = useStoreAuth((s) => s.isAuthenticated);
+
+	async function handleToggle() {
+		const next: ThemePreference =
+			computedColorScheme === 'light' ? 'dark' : 'light';
+		writeStoredTheme(next);
+		setColorScheme(next);
+		if (isAuthenticated) {
+			try {
+				await persistThemeToServer(next);
+			} catch (error) {
+				console.warn('[inc-com] Failed to persist theme', error);
+			}
+		}
+	}
+
 	return (
 		<ActionIcon
-			onClick={() => setColorScheme(computedColorScheme === 'light' ? 'dark' : 'light')}
-			variant='default'
-			aria-label='Toggle color scheme'
-			size='xl'
-			radius='100%'
+			onClick={() => {
+				void handleToggle();
+			}}
+			variant="default"
+			aria-label="Toggle color scheme"
+			size="xl"
+			radius="100%"
 		>
 			<TbSun
 				style={{
@@ -25,5 +53,5 @@ export function ThemeBtn() {
 				}}
 			/>
 		</ActionIcon>
-	)
+	);
 }

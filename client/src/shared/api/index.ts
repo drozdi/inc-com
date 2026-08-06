@@ -2,6 +2,7 @@ import type { AxiosInstance } from 'axios';
 import { $setting } from '../';
 import { AxiosInterceptor } from '../utils/Axios-Interceptor';
 export { queryClient } from './query-client';
+export * from './user-data';
 
 export const api = new AxiosInterceptor({
 	baseURL: $setting.get('URL_API'),
