@@ -4,7 +4,7 @@ import { upsertUserAppData, getUserAppData } from '@/shared/api/user-data';
 
 export type ThemePreference = 'light' | 'dark' | 'auto';
 
-export const DEFAULT_THEME: ThemePreference = 'light';
+export const DEFAULT_THEME: ThemePreference = 'dark';
 
 /** localStorage key for IncCom theme preference */
 export const THEME_STORAGE_KEY = 'inc-com.theme';

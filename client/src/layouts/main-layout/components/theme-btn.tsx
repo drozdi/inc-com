@@ -13,7 +13,7 @@ import {
 
 export function ThemeBtn() {
 	const { setColorScheme } = useMantineColorScheme();
-	const computedColorScheme = useComputedColorScheme('light', {
+	const computedColorScheme = useComputedColorScheme('dark', {
 		getInitialValueInEffect: true,
 	});
 	const isAuthenticated = useStoreAuth((s) => s.isAuthenticated);
