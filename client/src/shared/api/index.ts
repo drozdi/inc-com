@@ -5,7 +5,7 @@ export { queryClient } from './query-client';
 export * from './user-data';
 
 export const api = new AxiosInterceptor({
-	baseURL: import.meta.env.VITE_API_URL ?? '',
+	baseURL: import.meta.env.VITE_API_URL || '/api',
 	message401: 'Expired JWT Token',
 	accessToken: 'token',
 	refreshToken: 'refresh_token',

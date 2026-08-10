@@ -15,7 +15,7 @@ const mockImportMeta = {
 		MODE: process.env.NODE_ENV || 'test',
 
 		// Загружаем VITE_ переменные
-		VITE_API_URL: process.env.VITE_API_URL || 'http://localhost:3000',
+		VITE_API_URL: process.env.VITE_API_URL || '/api',
 		VITE_APP_NAME: process.env.VITE_APP_NAME || 'Test App',
 		// Добавьте другие переменные
 	},
