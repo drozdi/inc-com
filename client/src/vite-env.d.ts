@@ -1,18 +1,8 @@
 /// <reference types="vite/client" />
 
-declare module '*.css' {
-	const classes: Record<string, string>;
-	export default classes;
-}
-
-declare module '*.module.css' {
-	const classes: Record<string, string>;
-	export default classes;
-}
-
-declare module '*.svg' {
-	const src: string;
-	export default src;
+interface ImportMetaEnv {
+	readonly VITE_API_URL: string;
+	readonly VITE_USE_API_SETTINGS: string;
 }
 
 interface ImportMeta {
