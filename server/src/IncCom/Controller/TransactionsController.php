@@ -641,6 +641,10 @@ class TransactionsController extends AbstractController
 
             'fd' => $transaction->getFd(),
 
+            'hasReceipt' => $transaction->getReceiptJson() !== null,
+
+            'receiptJson' => $transaction->getReceiptJson(),
+
             'transferId' => $transaction->getTransfer()?->getId(),
 
             'transferCounterparty' => $this->mapTransferCounterparty($transaction),

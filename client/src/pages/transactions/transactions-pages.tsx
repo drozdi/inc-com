@@ -16,6 +16,7 @@ import {
 	transferNewUrl,
 } from '@/shared/lib/transaction-url';
 import { TransactionTableWidget } from '@/widgets';
+import { MonthBudget } from './month-budget';
 import { Group, Select, Stack, Text } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
 import { useEffect, useMemo, useState } from 'react';
@@ -121,6 +122,7 @@ export function TransactionsListPage() {
 		<>
 			<Template.Title>История транзакций</Template.Title>
 			<Stack gap="md">
+				{accountId > 0 ? <MonthBudget accountId={accountId} /> : null}
 				<Stack gap="md" hiddenFrom="sm">
 					{accountSelect}
 					<Select

@@ -5,6 +5,8 @@ export interface ParsedFiscalQr {
 	fd?: string;
 	amount?: string;
 	date?: string;
+	t?: string;
+	n?: string;
 }
 
 function parseFiscalDate(value: string): string | undefined {
@@ -121,10 +123,15 @@ export function parseFiscalQr(raw: string): ParsedFiscalQr {
 	}
 
 	if (params['t']) {
+		result.t = params['t'];
 		const date = parseFiscalDate(params['t']);
 		if (date) {
 			result.date = date;
 		}
+	}
+
+	if (params['n']) {
+		result.n = params['n'];
 	}
 
 	return result;

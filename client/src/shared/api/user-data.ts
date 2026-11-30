@@ -1,3 +1,4 @@
+import axios from 'axios';
 import { api } from '@/shared/api';
 
 export type UserAppDataDto = {
@@ -37,9 +38,23 @@ export async function deleteUserAppData(code: string): Promise<void> {
 	await api.delete(`/user-data/${encodeURIComponent(code)}`);
 }
 
+export async function getOptionalUserAppData(
+	code: string,
+): Promise<UserAppDataDto | null> {
+	try {
+		return await getUserAppData(code);
+	} catch (error) {
+		if (axios.isAxiosError(error) && error.response?.status === 404) {
+			return null;
+		}
+		throw error;
+	}
+}
+
 export const userDataApi = {
 	list: listUserAppData,
 	get: getUserAppData,
+	getOptional: getOptionalUserAppData,
 	upsert: upsertUserAppData,
 	delete: deleteUserAppData,
 } as const;

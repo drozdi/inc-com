@@ -20,6 +20,7 @@ import { CategoriesAccountPage } from '@/pages/categories/categories-account-pag
 
 import { CategoriesPage } from '@/pages/categories/categories-page';
 
+import { FnsSettingsPage } from '@/pages/fns/fns-settings-page';
 import { ItemCategoriesPage } from '@/pages/item-categories';
 
 import { ItemFormPage, ItemsListPage } from '@/pages/items';
@@ -125,6 +126,7 @@ export function AppRouters() {
 				},
 
 				{ path: 'lk', element: <LkPage /> },
+				{ path: 'fns', element: <FnsSettingsPage /> },
 
 				{
 

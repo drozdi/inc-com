@@ -7,6 +7,7 @@ import {
 	TbArrowsExchange,
 	TbCategory,
 	TbHistory,
+	TbReceipt,
 	TbListDetails,
 	TbTable,
 	TbTags,
@@ -92,6 +93,11 @@ const navItems: NavItem[] = [
 		icon: <TbCategory />,
 		path: '/categories',
 		matchPrefix: true,
+	},
+	{
+		label: 'ФНС',
+		icon: <TbReceipt />,
+		path: '/fns',
 	},
 ];
 

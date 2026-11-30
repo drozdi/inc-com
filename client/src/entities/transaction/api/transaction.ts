@@ -108,6 +108,8 @@ function mapTransactionPayload(
 
 		'mcc',
 
+		'receiptJson',
+
 	] as const) {
 
 		if (data[key] !== undefined) {

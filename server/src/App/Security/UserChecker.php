@@ -13,6 +13,7 @@ final class UserChecker implements UserCheckerInterface
         'ROLE_ROOT',
         'ROLE_INCCOM_ROOT',
         'ROLE_INCCOM',
+        'ROLE_INCCOM_ADMIN',
     ];
 
     public function checkPreAuth(UserInterface $user): void

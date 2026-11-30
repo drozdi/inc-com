@@ -3,6 +3,7 @@ import {
 	useTransactionsQuery,
 	type ITransaction,
 	type ITransactionFilters,
+	type ITransactionItem,
 } from '@/entities/transaction';
 import { useTransactionCategoriesQuery } from '@/entities/transaction-category';
 import { useStoreUserProfile } from '@/entities/user';
@@ -13,8 +14,17 @@ import {
 } from '@/shared/lib/format-transfer-counterparty';
 import { DataColumn, TableData } from '@/shared/ui/table';
 import { formatBalance } from '@/shared/utils/number-format';
-import { Anchor, Group, ScrollArea, Text } from '@mantine/core';
-import { useMemo } from 'react';
+import {
+	Anchor,
+	Badge,
+	Collapse,
+	Group,
+	ScrollArea,
+	Stack,
+	Text,
+	UnstyledButton,
+} from '@mantine/core';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 interface TransactionTableWidgetProps {
@@ -52,6 +62,111 @@ function formatTransactionAmount(transaction: ITransaction): string {
 		return `−${formatted}`;
 	}
 	return formatted;
+}
+
+function showsItemBreakdown(transaction: ITransaction): boolean {
+	return (
+		transaction.type === 'expense' &&
+		transaction.transferId === null &&
+		transaction.items.length > 0
+	);
+}
+
+function itemLabel(item: ITransactionItem): string {
+	const name = item.itemName?.trim();
+	if (name) {
+		return name;
+	}
+	return `Товар #${item.itemId}`;
+}
+
+function formatPositionCount(count: number): string {
+	const mod10 = count % 10;
+	const mod100 = count % 100;
+	if (mod10 === 1 && mod100 !== 11) {
+		return `${count} позиция`;
+	}
+	if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+		return `${count} позиции`;
+	}
+	return `${count} позиций`;
+}
+
+function formatItemsSummary(items: ITransactionItem[]): string {
+	const head = items.slice(0, 2).map(itemLabel);
+	const hidden = items.length - head.length;
+	const names = hidden > 0 ? `${head.join(', ')}…` : head.join(', ');
+	return `${formatPositionCount(items.length)}: ${names}`;
+}
+
+function formatItemLineSum(item: ITransactionItem): string {
+	if (item.sum != null && item.sum !== '') {
+		return formatBalance(item.sum);
+	}
+	const quantity = Number(item.quantity);
+	const price = Number(item.price);
+	const line =
+		(Number.isFinite(quantity) ? quantity : 0) *
+		(Number.isFinite(price) ? price : 0);
+	return formatBalance(line);
+}
+
+function TransactionAmountCell({ transaction }: { transaction: ITransaction }) {
+	const [opened, setOpened] = useState(false);
+	const showItems = showsItemBreakdown(transaction);
+
+	return (
+		<Stack gap={4} align="flex-end">
+			<Group gap={6} justify="flex-end" wrap="wrap">
+				{transaction.hasReceipt ? (
+					<Badge size="xs" variant="light" color="green">
+						Чек
+					</Badge>
+				) : null}
+				<Anchor
+					component={Link}
+					to={getTransactionEditPath(transaction)}
+					c={isTransferDebit(transaction) ? 'red' : undefined}
+					fw={isTransferDebit(transaction) ? 600 : undefined}
+				>
+					{formatTransactionAmount(transaction)}
+				</Anchor>
+			</Group>
+			{showItems ? (
+				<>
+					<UnstyledButton
+						type="button"
+						aria-expanded={opened}
+						onClick={() => setOpened((value) => !value)}
+					>
+						<Text size="xs" c="blue" ta="right">
+							{formatItemsSummary(transaction.items)}
+							{opened ? ' · свернуть' : ''}
+						</Text>
+					</UnstyledButton>
+					<Collapse in={opened}>
+						<Stack gap={2} align="stretch">
+							{transaction.items.map((item, index) => (
+								<Text
+									key={item.id ?? `${item.itemId}-${index}`}
+									size="xs"
+									ta="left"
+								>
+									{itemLabel(item)}
+									{' · '}
+									{item.quantity}
+									{' · '}
+									{formatBalance(item.price)}
+									{' · '}
+									{formatItemLineSum(item)}
+								</Text>
+							))}
+						</Stack>
+					</Collapse>
+				</>
+			) : null}
+		</Stack>
+	);
 }
 
 export function TransactionTableWidget({
@@ -156,14 +271,7 @@ export function TransactionTableWidget({
 					align="right"
 					resizable
 					body={(transaction) => (
-						<Anchor
-							component={Link}
-							to={getTransactionEditPath(transaction)}
-							c={isTransferDebit(transaction) ? 'red' : undefined}
-							fw={isTransferDebit(transaction) ? 600 : undefined}
-						>
-							{formatTransactionAmount(transaction)}
-						</Anchor>
+						<TransactionAmountCell transaction={transaction} />
 					)}
 				/>
 				<DataColumn<ITransaction>

@@ -149,6 +149,11 @@ class TransactionService
             $transaction->setFd($data['fd']);
         }
 
+        if (array_key_exists('receiptJson', $data) && is_array($data['receiptJson']) && $transaction->getReceiptJson() === null) {
+            $transaction->setReceiptJson($data['receiptJson']);
+            $transaction->setReceiptCheckedAt(new \DateTime());
+        }
+
         if (array_key_exists('isManualAmount', $data)) {
             $transaction->setIsManualAmount((bool) $data['isManualAmount']);
         }

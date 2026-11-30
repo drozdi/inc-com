@@ -36,6 +36,8 @@ export interface ITransaction {
 	fpd: string | null;
 	fp: string | null;
 	fd: string | null;
+	hasReceipt: boolean;
+	receiptJson: Record<string, unknown> | null;
 	transferId: number | null;
 	transferCounterparty: ITransferCounterparty | null;
 	items: ITransactionItem[];
@@ -53,6 +55,7 @@ export interface ITransactionFilters {
 
 export interface ITransactionCreateItem {
 	itemId: number;
+	itemName?: string;
 	quantity: string;
 	price: string;
 }
@@ -71,4 +74,5 @@ export interface ITransactionPayload {
 	fd?: string | null;
 	mcc?: string | null;
 	items?: ITransactionCreateItem[];
+	receiptJson?: Record<string, unknown> | null;
 }

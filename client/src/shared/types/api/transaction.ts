@@ -36,6 +36,8 @@ export interface ApiTransaction {
 	fpd: string | null;
 	fp: string | null;
 	fd: string | null;
+	hasReceipt?: boolean;
+	receiptJson?: Record<string, unknown> | null;
 	transferId: number | null;
 	transferCounterparty: ApiTransferCounterparty | null;
 	items: ApiTransactionItem[];

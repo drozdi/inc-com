@@ -3,6 +3,7 @@ const INCCOM_ACCESS_ROLES = [
 	'ROLE_ROOT',
 	'ROLE_INCCOM_ROOT',
 	'ROLE_INCCOM',
+	'ROLE_INCCOM_ADMIN',
 ] as const;
 
 export function canAccessInccomFromRoles(roles: string[] | undefined): boolean {

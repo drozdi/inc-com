@@ -28,4 +28,14 @@ export default defineConfig({
 			'/api': 'http://localhost:8000',
 		},
 	},
+	build: {
+		outDir: 'public',
+		assetsDir: 'assets',
+		manifest: true,
+		rollupOptions: {
+			output: {
+				entryFileNames: 'index.js',
+			},
+		},
+	},
 });
