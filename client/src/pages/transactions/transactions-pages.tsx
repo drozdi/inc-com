@@ -1,8 +1,18 @@
-import { useAccountsQuery, useEnumsTypeAccount } from '@/entities/account';
+import {
+	ACCOUNTS_LIST_PARAMS,
+	useAccountsQuery,
+	useEnumsTypeAccount,
+} from '@/entities/account';
 import type { TransactionType } from '@/entities/transaction';
 import { TransactionForm } from '@/features/transaction-form';
 import { TransferForm } from '@/features/transfer-form';
 import { Template } from '@/layouts';
+import { userDataApi } from '@/shared/api';
+import {
+	DEFAULT_ACCOUNT_CODE,
+	parseDefaultAccountId,
+	resolveCreateAccountId,
+} from '@/shared/lib/default-account';
 import {
 	AccountColorDot,
 	buildAccountSelectOptions,
@@ -38,43 +48,22 @@ export function TransactionsListPage() {
 	);
 
 	const queryAccountId = parseAccountIdParam(searchParams.get('accountId'));
-	const [selectedAccountId, setSelectedAccountId] = useState<string | null>(
-		queryAccountId ? String(queryAccountId) : null,
-	);
+	const selectedAccountId =
+		showAccountSelect && queryAccountId !== undefined
+			? String(queryAccountId)
+			: null;
 
-	useEffect(() => {
-		if (!showAccountSelect || accounts.length === 0) {
-			return;
-		}
-		if (selectedAccountId && accounts.some((a) => String(a.id) === selectedAccountId)) {
-			return;
-		}
-		const fallbackId = accounts[0]?.id;
-		const fallback =
-			queryAccountId != null
-				? String(queryAccountId)
-				: fallbackId != null
-					? String(fallbackId)
-					: null;
-		if (fallback) {
-			setSelectedAccountId(fallback);
-		}
-	}, [showAccountSelect, accounts, selectedAccountId, queryAccountId]);
-
-	useEffect(() => {
-		if (!showAccountSelect || !selectedAccountId) {
-			return;
-		}
-		const current = searchParams.get('accountId');
-		if (current === selectedAccountId) {
-			return;
-		}
+	const onAccountFilterChange = (value: string | null) => {
 		const next = new URLSearchParams(searchParams);
-		next.set('accountId', selectedAccountId);
+		if (value && Number(value) > 0) {
+			next.set('accountId', value);
+		} else {
+			next.delete('accountId');
+		}
 		setSearchParams(next, { replace: true });
-	}, [showAccountSelect, selectedAccountId, searchParams, setSearchParams]);
+	};
 
-	const accountId = routeAccountId ?? (selectedAccountId ? Number(selectedAccountId) : 0);
+	const accountId = routeAccountId ?? queryAccountId;
 
 	const [typeFilter, setTypeFilter] = useState<string | null>(null);
 	const [dateFrom, setDateFrom] = useState<Date | null>(null);
@@ -103,8 +92,9 @@ export function TransactionsListPage() {
 			label="Счёт"
 			data={accountOptions}
 			value={selectedAccountId}
-			onChange={setSelectedAccountId}
+			onChange={onAccountFilterChange}
 			searchable
+			clearable
 			disabled={isAccountsLoading || accountOptions.length === 0}
 			renderOption={renderAccountSelectOption}
 			leftSection={
@@ -113,7 +103,7 @@ export function TransactionsListPage() {
 				/>
 			}
 			leftSectionPointerEvents="none"
-			placeholder={isAccountsLoading ? 'Загрузка…' : 'Выберите счёт'}
+			placeholder={isAccountsLoading ? 'Загрузка…' : 'Все счета'}
 			w={{ base: '100%', sm: 320 }}
 		/>
 	) : null;
@@ -122,7 +112,7 @@ export function TransactionsListPage() {
 		<>
 			<Template.Title>История транзакций</Template.Title>
 			<Stack gap="md">
-				{accountId > 0 ? <MonthBudget accountId={accountId} /> : null}
+				<MonthBudget accountId={accountId} />
 				<Stack gap="md" hiddenFrom="sm">
 					{accountSelect}
 					<Select
@@ -178,11 +168,7 @@ export function TransactionsListPage() {
 						w={160}
 					/>
 				</Group>
-				{accountId > 0 ? (
-					<TransactionTableWidget accountId={accountId} filters={filters} />
-				) : (
-					<Text c="dimmed">Выберите счёт для просмотра истории</Text>
-				)}
+				<TransactionTableWidget accountId={accountId} filters={filters} />
 			</Stack>
 		</>
 	);
@@ -192,19 +178,68 @@ export function TransactionCreatePage() {
 	const [searchParams] = useSearchParams();
 	const navigate = useNavigate();
 	const type = parseTransactionType(searchParams.get('type'));
-	const defaultAccountId = parseAccountIdParam(searchParams.get('accountId'));
+	const urlAccountId = parseAccountIdParam(searchParams.get('accountId'));
 	const isIncome = type === 'income';
+	const accountsQuery = useAccountsQuery(ACCOUNTS_LIST_PARAMS);
+	const [storedAccountId, setStoredAccountId] = useState<number | undefined>();
+	const [storedSettled, setStoredSettled] = useState(urlAccountId !== undefined);
+
+	useEffect(() => {
+		if (urlAccountId !== undefined) {
+			setStoredSettled(true);
+			return;
+		}
+
+		let cancelled = false;
+		setStoredSettled(false);
+		void userDataApi
+			.getOptional(DEFAULT_ACCOUNT_CODE)
+			.then((row) => {
+				if (cancelled) {
+					return;
+				}
+				setStoredAccountId(parseDefaultAccountId(row?.value));
+				setStoredSettled(true);
+			})
+			.catch(() => {
+				if (cancelled) {
+					return;
+				}
+				setStoredAccountId(undefined);
+				setStoredSettled(true);
+			});
+
+		return () => {
+			cancelled = true;
+		};
+	}, [urlAccountId]);
+
+	const accountsReady = accountsQuery.isSuccess || accountsQuery.isError;
+	const defaultAccountId = useMemo(
+		() =>
+			resolveCreateAccountId(
+				urlAccountId,
+				accountsQuery.isSuccess ? storedAccountId : undefined,
+				(accountsQuery.data?.items ?? []).map((account) => account.id),
+			),
+		[urlAccountId, storedAccountId, accountsQuery.isSuccess, accountsQuery.data?.items],
+	);
+	const formReady = urlAccountId !== undefined || (storedSettled && accountsReady);
 
 	return (
 		<>
 			<Template.Title>{isIncome ? 'Новый доход' : 'Новый расход'}</Template.Title>
-			<TransactionForm
-				type={type}
-				defaultAccountId={defaultAccountId}
-				onSuccess={(transaction) =>
-					navigate(`/accounts/${transaction.accountId}/transactions`)
-				}
-			/>
+			{formReady ? (
+				<TransactionForm
+					type={type}
+					defaultAccountId={defaultAccountId}
+					onSuccess={(transaction) =>
+						navigate(`/accounts/${transaction.accountId}/transactions`)
+					}
+				/>
+			) : (
+				<Text c="dimmed">Загрузка…</Text>
+			)}
 		</>
 	);
 }

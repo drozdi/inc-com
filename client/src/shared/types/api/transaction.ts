@@ -7,6 +7,7 @@ export interface ApiTransferCounterparty {
 	accountLabel: string;
 	accountType: string | null;
 	accountColor: string | null;
+	currency: string | null;
 	direction: ApiTransferCounterpartyDirection;
 	ownerId: number | null;
 	ownerName: string | null;

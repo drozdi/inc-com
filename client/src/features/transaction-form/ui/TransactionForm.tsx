@@ -185,25 +185,19 @@ export function TransactionForm({
 			return;
 		}
 
-		if (categoryOptions.length === 0) {
-			if (form.values.categoryId !== null) {
-				form.setFieldValue('categoryId', null);
-			}
+		const currentCategoryId = form.values.categoryId;
+		if (currentCategoryId === null) {
 			return;
 		}
 
-		const currentCategoryId = form.values.categoryId;
 		const isCurrentValid = categoryOptions.some(
 			(option) => option.value === currentCategoryId,
 		);
 
 		if (!isCurrentValid) {
-			const firstCategory = categoryOptions[0];
-			if (firstCategory) {
-				form.setFieldValue('categoryId', firstCategory.value);
-			}
+			form.setFieldValue('categoryId', null);
 		}
-	}, [accountId, categoryOptions, isCategoriesFetching]);
+	}, [accountId, categoryOptions, form.values.categoryId, isCategoriesFetching]);
 
 	useEffect(() => {
 		if (transactionData?.id && id) {

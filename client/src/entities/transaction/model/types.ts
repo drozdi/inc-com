@@ -7,6 +7,7 @@ export interface ITransferCounterparty {
 	accountLabel: string;
 	accountType: string | null;
 	accountColor: string | null;
+	currency: string | null;
 	direction: TransferCounterpartyDirection;
 	ownerId: number | null;
 	ownerName: string | null;
@@ -30,6 +31,7 @@ export interface ITransaction {
 	accountId: number;
 	authorId: number | null;
 	categoryId: number | null;
+	categoryName?: string | null;
 	mcc: string | null;
 	isManualAmount: boolean;
 	fn: string | null;
@@ -44,7 +46,7 @@ export interface ITransaction {
 }
 
 export interface ITransactionFilters {
-	accountId: number;
+	accountId?: number;
 	type?: TransactionType;
 	category?: number;
 	dateFrom?: string;

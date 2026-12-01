@@ -85,49 +85,105 @@ class TransactionsController extends AbstractController
 
 
 
-        if (!$request->query->has('account')) {
-
-            return $this->json([
-
-                'error' => 'Validation failed',
-
-                'violations' => ['account' => 'Account is required'],
-
-            ], Response::HTTP_BAD_REQUEST);
-
-        }
-
-
-
-        $accountId = (int) $request->query->get('account');
-
-        if ($accountId <= 0) {
-
-            return $this->json([
-
-                'error' => 'Validation failed',
-
-                'violations' => ['account' => 'Invalid account'],
-
-            ], Response::HTTP_BAD_REQUEST);
-
-        }
-
-
-
-        $account = $this->findAccountOr404($accountId);
-
-        $this->denyAccessUnlessGranted(AccountVoter::VIEW, $account);
-
-
-
         $page = max(1, (int) $request->query->get('page', 1));
 
         $size = $this->paginationService->normalizeSize((int) $request->query->get('size', PaginationService::DEFAULT_SIZE));
 
 
 
-        $filters = ['account' => $accountId];
+        if ($request->query->has('account')) {
+
+            $rawAccount = $request->query->get('account');
+
+            if (!is_scalar($rawAccount) || !is_numeric($rawAccount)) {
+
+                return $this->json([
+
+                    'error' => 'Validation failed',
+
+                    'violations' => ['account' => 'Invalid account'],
+
+                ], Response::HTTP_BAD_REQUEST);
+
+            }
+
+
+
+            $accountId = (int) $rawAccount;
+
+            if ($accountId <= 0) {
+
+                return $this->json([
+
+                    'error' => 'Validation failed',
+
+                    'violations' => ['account' => 'Invalid account'],
+
+                ], Response::HTTP_BAD_REQUEST);
+
+            }
+
+
+
+            $account = $this->findAccountOr404($accountId);
+
+            $this->denyAccessUnlessGranted(AccountVoter::VIEW, $account);
+
+            $filters = ['account' => $accountId];
+
+        } else {
+
+            $userId = (int) $user->getId();
+
+            $accessibleAccounts = $userId > 0
+
+                ? $this->accountRepository->findFilter(['accessibleTo' => $userId])
+
+                : [];
+
+            $accountIds = [];
+
+            foreach ($accessibleAccounts as $accessibleAccount) {
+
+                if (!$accessibleAccount instanceof Account) {
+
+                    continue;
+
+                }
+
+                $accessibleId = $accessibleAccount->getId();
+
+                if ($accessibleId !== null && $accessibleId > 0) {
+
+                    $accountIds[$accessibleId] = $accessibleId;
+
+                }
+
+            }
+
+            $accountIds = array_values($accountIds);
+
+            if ($accountIds === []) {
+
+                return $this->json([
+
+                    'items' => [],
+
+                    'total' => 0,
+
+                    'page' => $page,
+
+                    'size' => $size,
+
+                    'pages' => 0,
+
+                ]);
+
+            }
+
+            $filters = ['accounts' => $accountIds];
+
+        }
 
         if ($request->query->has('type')) {
 
@@ -279,6 +335,46 @@ class TransactionsController extends AbstractController
 
         return $this->json($this->mapTransaction($transaction), Response::HTTP_CREATED);
 
+    }
+
+    #[Route('/expense-month', name: 'expense_month', methods: ['GET'])]
+    public function expenseMonth(Request $request, #[CurrentUser] ?User $user): JsonResponse
+    {
+        if ($user === null) {
+            return $this->json(['error' => 'Unauthorized'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $accountIds = $this->resolveExpenseMonthAccountIds($request, $user);
+        if ($accountIds instanceof JsonResponse) {
+            return $accountIds;
+        }
+
+        $dateFrom = $this->parseExpenseMonthDate($request, 'dateFrom', false);
+        if ($dateFrom instanceof JsonResponse) {
+            return $dateFrom;
+        }
+        $dateTo = $this->parseExpenseMonthDate($request, 'dateTo', true);
+        if ($dateTo instanceof JsonResponse) {
+            return $dateTo;
+        }
+        if ($dateFrom > $dateTo) {
+            return $this->json([
+                'error' => 'Validation failed',
+                'violations' => ['dateTo' => 'dateTo must be on or after dateFrom'],
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        if ($accountIds === []) {
+            return $this->json($this->emptyExpenseMonthPayload());
+        }
+
+        $sum = $this->transactionRepository->sumAbsoluteExpenseByCategory($accountIds, $dateFrom, $dateTo);
+
+        return $this->json([
+            'total' => $sum['total'],
+            'uncategorized' => $sum['uncategorized'],
+            'categories' => $sum['categories'] === [] ? new \stdClass() : $sum['categories'],
+        ]);
     }
 
 
@@ -629,6 +725,8 @@ class TransactionsController extends AbstractController
 
             'categoryId' => $transaction->getCategory()?->getId(),
 
+            'categoryName' => $transaction->getCategory()?->getLabel(),
+
             'mcc' => $transaction->getMcc(),
 
             'isManualAmount' => $transaction->isManualAmount(),
@@ -699,6 +797,8 @@ class TransactionsController extends AbstractController
 
             'accountColor' => $counterpartyAccount->getColor(),
 
+            'currency' => $counterpartyAccount->getCurrency(),
+
             'direction' => $isOutgoing ? 'to' : 'from',
 
             'ownerId' => $master?->getId(),
@@ -761,6 +861,131 @@ class TransactionsController extends AbstractController
 
         return $value->format(\DateTimeInterface::ATOM);
 
+    }
+
+    /**
+     * @return list<int>|JsonResponse
+     */
+    private function resolveExpenseMonthAccountIds(Request $request, User $user): array|JsonResponse
+    {
+        if ($request->query->has('account')) {
+            $rawAccount = $request->query->get('account');
+            if (!is_scalar($rawAccount) || !is_numeric($rawAccount)) {
+                return $this->json([
+                    'error' => 'Validation failed',
+                    'violations' => ['account' => 'Invalid account'],
+                ], Response::HTTP_BAD_REQUEST);
+            }
+
+            $accountId = (int) $rawAccount;
+            if ($accountId <= 0) {
+                return $this->json([
+                    'error' => 'Validation failed',
+                    'violations' => ['account' => 'Invalid account'],
+                ], Response::HTTP_BAD_REQUEST);
+            }
+
+            $account = $this->findAccountOr404($accountId);
+            $this->denyAccessUnlessGranted(AccountVoter::VIEW, $account);
+
+            return [$accountId];
+        }
+
+        $userId = (int) $user->getId();
+        $accessibleAccounts = $userId > 0
+            ? $this->accountRepository->findFilter(['accessibleTo' => $userId])
+            : [];
+        $accountIds = [];
+        foreach ($accessibleAccounts as $accessibleAccount) {
+            if (!$accessibleAccount instanceof Account) {
+                continue;
+            }
+            $accessibleId = $accessibleAccount->getId();
+            if ($accessibleId !== null && $accessibleId > 0) {
+                $accountIds[$accessibleId] = $accessibleId;
+            }
+        }
+
+        return array_values($accountIds);
+    }
+
+    private function parseExpenseMonthDate(
+        Request $request,
+        string $field,
+        bool $endOfDay,
+    ): \DateTimeImmutable|JsonResponse {
+        if (!$request->query->has($field)) {
+            return $this->json([
+                'error' => 'Validation failed',
+                'violations' => [$field => $field.' is required'],
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        $raw = $request->query->get($field);
+        if (!is_scalar($raw)) {
+            return $this->json([
+                'error' => 'Validation failed',
+                'violations' => [$field => 'Invalid date'],
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        $parsed = $this->parseDateBoundary(trim((string) $raw), $endOfDay);
+        if ($parsed === null) {
+            return $this->json([
+                'error' => 'Validation failed',
+                'violations' => [$field => 'Invalid date'],
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        return $parsed;
+    }
+
+    private function parseDateBoundary(string $raw, bool $endOfDay): ?\DateTimeImmutable
+    {
+        if ($raw === '') {
+            return null;
+        }
+
+        $dateOnly = $this->parseExactDate($raw, '!Y-m-d');
+        if ($dateOnly !== null) {
+            return $endOfDay ? $dateOnly->setTime(23, 59, 59) : $dateOnly;
+        }
+
+        foreach (['!Y-m-d H:i:s', '!Y-m-d\TH:i:s', \DateTimeInterface::ATOM] as $format) {
+            $parsed = $this->parseExactDate($raw, $format);
+            if ($parsed !== null) {
+                return $parsed;
+            }
+        }
+
+        return null;
+    }
+
+    private function parseExactDate(string $raw, string $format): ?\DateTimeImmutable
+    {
+        $parsed = \DateTimeImmutable::createFromFormat($format, $raw);
+        if (!$parsed instanceof \DateTimeImmutable) {
+            return null;
+        }
+
+        $errors = \DateTimeImmutable::getLastErrors();
+        if (is_array($errors) && (($errors['warning_count'] ?? 0) > 0 || ($errors['error_count'] ?? 0) > 0)) {
+            return null;
+        }
+
+        return $parsed;
+    }
+
+    /**
+     * @return array{total: string, uncategorized: string, categories: \stdClass}
+     */
+    private function emptyExpenseMonthPayload(): array
+    {
+        return [
+            'total' => '0.00',
+            'uncategorized' => '0.00',
+            'categories' => new \stdClass(),
+        ];
     }
 
 }

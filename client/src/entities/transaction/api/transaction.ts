@@ -158,9 +158,13 @@ export async function requestTransactionList(
 
 		size,
 
-		account: params.accountId,
-
 	};
+
+	if (params.accountId !== undefined && params.accountId > 0) {
+
+		queryParams['account'] = params.accountId;
+
+	}
 
 
 
@@ -258,5 +262,31 @@ export async function requestTransactionDelete(
 
 	return existing;
 
+}
+
+export type ExpenseMonthFact = {
+	total: string | number;
+	uncategorized: string | number;
+	categories: Record<string, string | number>;
+};
+
+export async function requestExpenseMonth(params: {
+	accountId?: number;
+	dateFrom: string;
+	dateTo: string;
+}): Promise<ExpenseMonthFact> {
+	const queryParams: Record<string, string | number> = {
+		dateFrom: params.dateFrom,
+		dateTo: params.dateTo,
+	};
+	if (params.accountId !== undefined && params.accountId > 0) {
+		queryParams['account'] = params.accountId;
+	}
+
+	const res = await api.get<ExpenseMonthFact>('/transactions/expense-month', {
+		params: queryParams,
+	});
+
+	return res.data;
 }
 
