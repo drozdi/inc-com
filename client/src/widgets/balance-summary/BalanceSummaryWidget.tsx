@@ -1,5 +1,5 @@
 import { useAccountsQuery } from '@/entities/account';
-import { Card, Group, Loader, SimpleGrid, Stack, Text } from '@mantine/core';
+import { Loader, Stack, Text } from '@mantine/core';
 import { formatBalance } from '@/shared/utils/number-format';
 import { useMemo } from 'react';
 
@@ -17,29 +17,13 @@ export function BalanceSummaryWidget() {
 	}
 
 	return (
-		<SimpleGrid cols={{ base: 1, sm: 2 }} mb="md">
-			<Card withBorder padding="lg" radius="md">
-				<Stack gap="xs">
-					<Text size="sm" c="dimmed">
-						Общий баланс
-					</Text>
-					<Text size="xl" fw={700}>
-						{formatBalance(totalBalance)}
-					</Text>
-				</Stack>
-			</Card>
-			<Card withBorder padding="lg" radius="md">
-				<Group justify="space-between">
-					<Stack gap={4}>
-						<Text size="sm" c="dimmed">
-							Счетов
-						</Text>
-						<Text size="xl" fw={700}>
-							{accounts.length}
-						</Text>
-					</Stack>
-				</Group>
-			</Card>
-		</SimpleGrid>
+		<Stack gap={2} mb="md" maw={640}>
+			<Text size="xs" c="dimmed">
+				Все счета
+			</Text>
+			<Text fz={32} fw={700} lh={1.1}>
+				{formatBalance(totalBalance)}
+			</Text>
+		</Stack>
 	);
 }

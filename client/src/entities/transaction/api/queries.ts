@@ -195,28 +195,3 @@ export function useTransactionDelete() {
 
 }
 
-export function useExpenseMonthQuery(params: {
-	accountId?: number;
-	dateFrom: string;
-	dateTo: string;
-}) {
-	return useQuery({
-		queryKey: [
-			TRANSACTIONS_KEY,
-			'expense-month',
-			params.accountId ?? null,
-			params.dateFrom,
-			params.dateTo,
-		],
-		queryFn: () =>
-			requestExpenseMonth({
-				accountId:
-					params.accountId !== undefined && params.accountId > 0
-						? params.accountId
-						: undefined,
-				dateFrom: params.dateFrom,
-				dateTo: params.dateTo,
-			}),
-	});
-}
-

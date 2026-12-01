@@ -13,18 +13,21 @@ import {
 } from '@/entities/item-category/lib/category-options';
 import { ItemCategoryFilterSelect } from '@/features/item-filter';
 import { Template } from '@/layouts';
-import { DataColumn, TableData, TableSearch } from '@/shared/ui/table';
-import { Anchor, Button, Group, Stack } from '@mantine/core';
+import { notification } from '@/shared/notification';
+import classes from '@/shared/ui/light-card.module.css';
+import { TableSearch } from '@/shared/ui/table';
+import { getErrorMessage } from '@/shared/utils/error';
+import { ActionIcon, Anchor, Button, Group, Stack, Text } from '@mantine/core';
+import { modals } from '@mantine/modals';
 import { useCallback, useMemo, useState } from 'react';
 import { TbPencil, TbTrash } from 'react-icons/tb';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 
 function formatEmptyValue(value: string | null | undefined): string {
 	return value?.trim() ? value : '—';
 }
 
 export function ItemsListPage() {
-	const navigate = useNavigate();
 	const [categoryId, setCategoryId] = useState<number | null>(null);
 	const [search, setSearch] = useState('');
 	const queryParams = useMemo(
@@ -68,31 +71,20 @@ export function ItemsListPage() {
 	);
 
 	const handleDelete = useCallback(
-		async (id: number) => {
-			await deleteMutation.mutateAsync(id);
+		(item: IItem) => {
+			modals.openConfirmModal({
+				title: 'Удалить товар',
+				children: <Text size="sm">{item.name}</Text>,
+				labels: { confirm: 'Удалить', cancel: 'Отмена' },
+				confirmProps: { color: 'red' },
+				onConfirm: () => {
+					void deleteMutation.mutateAsync(item.id).catch((error: unknown) => {
+						notification.error('Ошибка', getErrorMessage(error));
+					});
+				},
+			});
 		},
 		[deleteMutation],
-	);
-
-	const rowActions = useMemo(
-		() => [
-			{
-				id: 'edit',
-				label: 'Редактировать',
-				icon: <TbPencil size={16} />,
-				onClick: (item: IItem) => navigate(`/items/${item.id}`),
-			},
-			{
-				id: 'delete',
-				label: 'Удалить',
-				icon: <TbTrash size={16} />,
-				color: 'red',
-				onClick: (item: IItem) => {
-					void handleDelete(item.id);
-				},
-			},
-		],
-		[handleDelete, navigate],
 	);
 
 	const hasFilters = categoryId !== null || search.trim().length > 0;
@@ -120,58 +112,65 @@ export function ItemsListPage() {
 						Создать товар
 					</Button>
 				</Group>
-				<TableData<IItem>
-					data={items}
-					loading={isLoading}
-					rowActions={rowActions}
-					rowActionsOnHover={false}
-					withPagination={false}
-					withTableBorder
-					storage="items.list"
-					noDataText={emptyText}
-					w="100%"
-				>
-					<DataColumn<IItem>
-						field="name"
-						header="Название"
-						sortable
-						resizable
-						body={(item) => (
-							<Anchor component={Link} to={`/items/${item.id}`}>
-								{item.name}
-							</Anchor>
-						)}
-					/>
-					<DataColumn<IItem>
-						field="categoryIds"
-						header="Категории"
-						sortable={false}
-						resizable
-						body={(item) => formatItemCategories(item.categoryIds)}
-					/>
-					<DataColumn<IItem>
-						field="unit"
-						header="Ед. изм."
-						sortable
-						resizable
-						body={(item) => formatEmptyValue(item.unit)}
-					/>
-					<DataColumn<IItem>
-						field="description"
-						header="Описание"
-						sortable
-						resizable
-						ellipsis
-						body={(item) => formatEmptyValue(item.description)}
-					/>
-					<DataColumn<IItem>
-						field="_actions"
-						actions
-						actionsAt="end"
-						header=""
-						width={88}
-					/>
-				</TableData>
+				{isLoading ? (
+					<Text size="sm" c="dimmed">
+						Загрузка…
+					</Text>
+				) : null}
+				{!isLoading && items.length === 0 ? (
+					<Text size="sm" c="dimmed">
+						{emptyText}
+					</Text>
+				) : null}
+				<Stack gap={8} maw={720}>
+					{items.map((item) => (
+						<Group
+							key={item.id}
+							className={classes['card']}
+							justify="space-between"
+							align="flex-start"
+							wrap="nowrap"
+							gap="sm"
+							px="sm"
+							py={10}
+						>
+							<Stack gap={2} style={{ minWidth: 0 }}>
+								<Anchor component={Link} to={`/items/${item.id}`} fw={500} size="sm">
+									{item.name}
+								</Anchor>
+								<Text size="xs" c="dimmed" lineClamp={1}>
+									{formatItemCategories(item.categoryIds)}
+									{' · '}
+									{formatEmptyValue(item.unit)}
+								</Text>
+								{item.description?.trim() ? (
+									<Text size="xs" c="dimmed" lineClamp={2}>
+										{item.description}
+									</Text>
+								) : null}
+							</Stack>
+							<Group gap={4} wrap="nowrap">
+								<ActionIcon
+									component={Link}
+									to={`/items/${item.id}`}
+									variant="subtle"
+									color="gray"
+									aria-label="Изменить товар"
+								>
+									<TbPencil size={16} />
+								</ActionIcon>
+								<ActionIcon
+									variant="subtle"
+									color="red"
+									aria-label="Удалить товар"
+									onClick={() => handleDelete(item)}
+								>
+									<TbTrash size={16} />
+								</ActionIcon>
+							</Group>
+						</Group>
+					))}
+				</Stack>
 			</Stack>
 		</>
 	);

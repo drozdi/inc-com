@@ -39,7 +39,7 @@ const navItems: NavItem[] = [
 		},
 	},
 	{
-		label: 'История',
+		label: 'Операции',
 		icon: <TbHistory />,
 		path: '/transactions',
 		isActive: (location) => {

@@ -1,12 +1,16 @@
 import { useAccountsQuery, useEnumsTypeAccount } from '@/entities/account';
 import {
+	useTransactionDelete,
 	useTransactionsQuery,
 	type ITransaction,
 	type ITransactionFilters,
 	type ITransactionItem,
 } from '@/entities/transaction';
 import { useTransactionCategoriesQuery } from '@/entities/transaction-category';
+import { useTransferDelete } from '@/entities/transfer';
 import { useStoreUserProfile } from '@/entities/user';
+import { notification } from '@/shared/notification';
+import { getErrorMessage } from '@/shared/utils/error';
 import { AccountColorDot } from '@/shared/lib/format-account-select-label';
 import {
 	formatTransferActionLabel,
@@ -14,6 +18,7 @@ import {
 } from '@/shared/lib/format-transfer-counterparty';
 import { formatBalance } from '@/shared/utils/number-format';
 import {
+	ActionIcon,
 	Anchor,
 	Badge,
 	Box,
@@ -21,12 +26,15 @@ import {
 	Collapse,
 	Group,
 	Loader,
-	ScrollArea,
+	Paper,
 	Stack,
 	Text,
+	ThemeIcon,
 	UnstyledButton,
 } from '@mantine/core';
+import { modals } from '@mantine/modals';
 import { useMemo, useState } from 'react';
+import { TbTrash } from 'react-icons/tb';
 import { Link } from 'react-router-dom';
 
 interface TransactionTableWidgetProps {
@@ -273,7 +281,7 @@ function localCalendarDay(value: string): { key: string; label: string } | null 
 	const label = date.toLocaleDateString('ru-RU', {
 		day: 'numeric',
 		month: 'long',
-		year: 'numeric',
+		weekday: 'short',
 	});
 	return { key, label };
 }
@@ -403,6 +411,36 @@ function groupTransactionsByLocalDay(
 	];
 }
 
+function signedJournalAmount(transaction: ITransaction): number {
+	const value = Number(transaction.amount);
+	if (!Number.isFinite(value)) {
+		return 0;
+	}
+	return isExpenseType(transaction.type) ? -Math.abs(value) : Math.abs(value);
+}
+
+function dayNetAmount(entries: JournalEntry[]): number {
+	return entries.reduce((sum, entry) => {
+		switch (entry.kind) {
+			case 'transaction':
+				return sum + signedJournalAmount(entry.transaction);
+			case 'transfer-pair':
+				return sum;
+			default: {
+				const unexpected: never = entry;
+				return unexpected;
+			}
+		}
+	}, 0);
+}
+
+function amountTone(type: ITransaction['type'], isTransfer: boolean): string {
+	if (isTransfer) {
+		return 'var(--mantine-color-gray-7)';
+	}
+	return isExpenseType(type) ? '#e03131' : '#2b8a3e';
+}
+
 function TransactionAmountCell({
 	transaction,
 	amountText,
@@ -412,7 +450,6 @@ function TransactionAmountCell({
 }) {
 	const [opened, setOpened] = useState(false);
 	const showItems = showsItemBreakdown(transaction);
-	const debit = isExpenseType(transaction.type);
 
 	return (
 		<Stack gap={4} align="flex-end">
@@ -425,8 +462,10 @@ function TransactionAmountCell({
 				<Anchor
 					component={Link}
 					to={getTransactionEditPath(transaction)}
-					c={debit ? 'red' : undefined}
-					fw={debit ? 600 : undefined}
+					fw={600}
+					style={{
+						color: amountTone(transaction.type, transaction.transferId !== null),
+					}}
 				>
 					{amountText}
 				</Anchor>
@@ -486,6 +525,19 @@ function categoryLabelFor(
 	return String(transaction.categoryId);
 }
 
+function DeleteOperationButton({ onDelete }: { onDelete: () => void }) {
+	return (
+		<ActionIcon
+			variant="subtle"
+			color="gray"
+			aria-label="Удалить"
+			onClick={onDelete}
+		>
+			<TbTrash size={16} />
+		</ActionIcon>
+	);
+}
+
 function TransactionJournalRow({
 	transaction,
 	categoryLabel,
@@ -494,6 +546,7 @@ function TransactionJournalRow({
 	accountsById,
 	currentUserId,
 	findTypeLabel,
+	onDelete,
 }: {
 	transaction: ITransaction;
 	categoryLabel: string | null;
@@ -502,66 +555,51 @@ function TransactionJournalRow({
 	accountsById: Map<number, JournalAccount>;
 	currentUserId?: number;
 	findTypeLabel: (type: string) => string;
+	onDelete: () => void;
 }) {
 	const isTransfer = transaction.transferId !== null;
-	const debit = isExpenseType(transaction.type);
-	const title = isTransfer
+	const comment = transaction.comment?.trim() ?? '';
+	const kindTitle = isTransfer
 		? formatTransferActionLabel(transaction.type)
 		: operationKindLabel(transaction.type);
-	const counterpartyLine = isTransfer
-		? formatTransferCounterpartyLine(
-				transaction.transferCounterparty,
-				currentUserId,
-				findTypeLabel,
-			)
-		: null;
-	const comment = transaction.comment?.trim() ?? '';
+	const title = comment || categoryLabel || kindTitle;
+	const subtitleParts = [
+		comment && categoryLabel ? categoryLabel : null,
+		accountLabel ?? null,
+		isTransfer
+			? formatTransferCounterpartyLine(
+					transaction.transferCounterparty,
+					currentUserId,
+					findTypeLabel,
+				)
+			: null,
+	].filter((part): part is string => Boolean(part));
+	const marker = accountColor ?? transaction.transferCounterparty?.accountColor ?? '#adb5bd';
 
 	return (
-		<Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm" py={6}>
-			<Group
-				gap={8}
-				wrap="nowrap"
-				align="flex-start"
-				style={{ flex: 1, minWidth: 0 }}
-			>
-				{accountColor ? (
-					<Box mt={4}>
-						<AccountColorDot color={accountColor} size={10} />
-					</Box>
-				) : null}
-				<Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
-					{accountLabel ? (
-						<Text size="xs" fw={500}>
-							{accountLabel}
-						</Text>
-					) : null}
-					<Text size="sm" c={isTransfer && debit ? 'red' : undefined}>
+		<Group justify="space-between" align="center" wrap="nowrap" gap="sm" py={8}>
+			<Group gap="sm" wrap="nowrap" align="center" style={{ flex: 1, minWidth: 0 }}>
+				<ThemeIcon size={36} radius="xl" variant="filled" style={{ background: marker }}>
+					<AccountColorDot color="#fff" size={8} />
+				</ThemeIcon>
+				<Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
+					<Text size="sm" fw={500} lineClamp={1}>
 						{title}
-						{categoryLabel ? ` · ${categoryLabel}` : ''}
 					</Text>
-					{counterpartyLine ? (
-						<Group gap={6} wrap="nowrap">
-							<AccountColorDot
-								color={transaction.transferCounterparty?.accountColor}
-								size={8}
-							/>
-							<Text size="xs" c="dimmed">
-								{counterpartyLine}
-							</Text>
-						</Group>
-					) : null}
-					{comment ? (
-						<Text size="xs" c="dimmed">
-							{comment}
+					{subtitleParts.length > 0 ? (
+						<Text size="xs" c="dimmed" lineClamp={1}>
+							{subtitleParts.join(' · ')}
 						</Text>
 					) : null}
 				</Stack>
 			</Group>
-			<TransactionAmountCell
-				transaction={transaction}
-				amountText={formatTransactionAmount(transaction, accountsById)}
-			/>
+			<Group gap={4} wrap="nowrap" align="center">
+				<TransactionAmountCell
+					transaction={transaction}
+					amountText={formatTransactionAmount(transaction, accountsById)}
+				/>
+				<DeleteOperationButton onDelete={onDelete} />
+			</Group>
 		</Group>
 	);
 }
@@ -587,6 +625,7 @@ function JournalEntryRow({
 	showAccountLabel,
 	currentUserId,
 	findTypeLabel,
+	onDelete,
 }: {
 	entry: JournalEntry;
 	categoryMap: Map<number, string>;
@@ -595,6 +634,7 @@ function JournalEntryRow({
 	showAccountLabel: boolean;
 	currentUserId?: number;
 	findTypeLabel: (type: string) => string;
+	onDelete: () => void;
 }) {
 	switch (entry.kind) {
 		case 'transaction':
@@ -616,6 +656,7 @@ function JournalEntryRow({
 					accountsById={accountsById}
 					currentUserId={currentUserId}
 					findTypeLabel={findTypeLabel}
+					onDelete={onDelete}
 				/>
 			);
 		case 'transfer-pair':
@@ -626,6 +667,7 @@ function JournalEntryRow({
 					accountsById={accountsById}
 					outgoingCategory={categoryLabelFor(entry.outgoing, categoryMap)}
 					incomingCategory={categoryLabelFor(entry.incoming, categoryMap)}
+					onDelete={onDelete}
 				/>
 			);
 		default: {
@@ -660,15 +702,16 @@ function TransferPairJournalRow({
 	accountsById,
 	outgoingCategory,
 	incomingCategory,
+	onDelete,
 }: {
 	outgoing: ITransaction;
 	incoming: ITransaction;
 	accountsById: Map<number, JournalAccount>;
 	outgoingCategory: string | null;
 	incomingCategory: string | null;
+	onDelete: () => void;
 }) {
 	const fromAccount = accountsById.get(outgoing.accountId);
-	const toAccount = accountsById.get(incoming.accountId);
 	const fromLabel = accountEndpointLabel(
 		outgoing.accountId,
 		accountsById,
@@ -699,33 +742,32 @@ function TransferPairJournalRow({
 		: getTransactionEditPath(outgoing);
 
 	return (
-		<Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm" py={6}>
-			<Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
-				<Group gap={6} wrap="wrap">
-					<AccountColorDot color={fromAccount?.color} size={10} />
-					<Text size="sm">{fromLabel}</Text>
-					<Text size="sm">→</Text>
-					<AccountColorDot color={toAccount?.color} size={10} />
-					<Text size="sm">{toLabel}</Text>
-				</Group>
-				{categoryLine ? (
-					<Text size="xs" c="dimmed">
-						{categoryLine}
+		<Group justify="space-between" align="center" wrap="nowrap" gap="sm" py={8}>
+			<Group gap="sm" wrap="nowrap" align="center" style={{ flex: 1, minWidth: 0 }}>
+				<ThemeIcon
+					size={36}
+					radius="xl"
+					variant="filled"
+					style={{ background: fromAccount?.color || '#868e96' }}
+				>
+					<AccountColorDot color="#fff" size={8} />
+				</ThemeIcon>
+				<Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
+					<Text size="sm" fw={500} lineClamp={1}>
+						{fromLabel} → {toLabel}
 					</Text>
-				) : null}
-				{comment ? (
-					<Text size="xs" c="dimmed">
-						{comment}
+					<Text size="xs" c="dimmed" lineClamp={1}>
+						{[categoryLine, comment].filter(Boolean).join(' · ') || 'Перевод'}
 					</Text>
-				) : null}
-			</Stack>
+				</Stack>
+			</Group>
 			<Group gap={6} justify="flex-end" wrap="wrap">
 				{outgoing.hasReceipt || incoming.hasReceipt ? (
 					<Badge size="xs" variant="light" color="green">
 						Чек
 					</Badge>
 				) : null}
-				<Anchor component={Link} to={editPath}>
+				<Anchor component={Link} to={editPath} fw={600} c="gray.7">
 					{formatTransferAmount(
 						formatBalance(outgoing.amount),
 						'none',
@@ -733,6 +775,7 @@ function TransferPairJournalRow({
 						currencies.to,
 					)}
 				</Anchor>
+				<DeleteOperationButton onDelete={onDelete} />
 			</Group>
 		</Group>
 	);
@@ -760,6 +803,8 @@ export function TransactionTableWidget({
 	}, [accountId, filters, hasAccount]);
 
 	const { data, isLoading } = useTransactionsQuery(queryParams);
+	const deleteTransaction = useTransactionDelete();
+	const deleteTransfer = useTransferDelete();
 	const { userData } = useStoreUserProfile();
 	const accountTypes = useEnumsTypeAccount();
 	const { data: accountsData } = useAccountsQuery();
@@ -800,6 +845,35 @@ export function TransactionTableWidget({
 		[data?.items, hasAccount],
 	);
 
+	function askDelete(entry: JournalEntry) {
+		const transferId =
+			entry.kind === 'transfer-pair'
+				? (entry.outgoing.transferId ?? entry.incoming.transferId)
+				: entry.transaction.transferId;
+		modals.openConfirmModal({
+			title: transferId ? 'Удалить перевод' : 'Удалить операцию',
+			children: (
+				<Text size="sm">
+					{transferId
+						? 'Обе стороны перевода будут удалены.'
+						: 'Операция будет удалена из журнала.'}
+				</Text>
+			),
+			labels: { confirm: 'Удалить', cancel: 'Отмена' },
+			confirmProps: { color: 'red' },
+			onConfirm: () => {
+				const request = transferId
+					? deleteTransfer.mutateAsync(transferId)
+					: deleteTransaction.mutateAsync(
+							entry.kind === 'transaction' ? entry.transaction.id : entry.outgoing.id,
+						);
+				void request.catch((error: unknown) => {
+					notification.error('Ошибка', getErrorMessage(error));
+				});
+			},
+		});
+	}
+
 	if (isLoading) {
 		return (
 			<Center p="md">
@@ -813,21 +887,40 @@ export function TransactionTableWidget({
 	}
 
 	return (
-		<ScrollArea type="auto" offsetScrollbars>
-			<Stack gap="lg" miw={360}>
-				{dayGroups.map((group) => (
+		<Paper radius="md" withBorder>
+			<Stack gap={0}>
+				{dayGroups.map((group) => {
+					const net = dayNetAmount(group.entries);
+					return (
 					<Stack key={group.key} gap={0}>
-						<Text fw={600} size="sm">
-							{group.label}
-						</Text>
+						<Group
+							justify="space-between"
+							px="sm"
+							py={6}
+							bg="gray.0"
+							wrap="nowrap"
+						>
+							<Text size="xs" c="dimmed">
+								{group.label}
+							</Text>
+							<Text
+								size="xs"
+								fw={600}
+								style={{ color: net < 0 ? '#e03131' : '#2b8a3e' }}
+							>
+								{net < 0 ? '−' : '+'}
+								{formatBalance(Math.abs(net))}
+							</Text>
+						</Group>
 						{group.entries.map((entry, index) => (
 							<Box
 								key={journalEntryKey(entry)}
+								px="sm"
 								style={{
 									borderTop:
 										index === 0
 											? undefined
-											: '1px solid var(--mantine-color-gray-3)',
+											: '1px solid var(--mantine-color-gray-2)',
 								}}
 							>
 								<JournalEntryRow
@@ -840,12 +933,14 @@ export function TransactionTableWidget({
 									showAccountLabel={!hasAccount}
 									currentUserId={userData?.id}
 									findTypeLabel={accountTypes.findLabelByCode}
+									onDelete={() => askDelete(entry)}
 								/>
 							</Box>
 						))}
 					</Stack>
-				))}
+					);
+				})}
 			</Stack>
-		</ScrollArea>
+		</Paper>
 	);
 }

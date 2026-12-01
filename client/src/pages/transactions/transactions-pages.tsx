@@ -110,8 +110,8 @@ export function TransactionsListPage() {
 
 	return (
 		<>
-			<Template.Title>История транзакций</Template.Title>
-			<Stack gap="md">
+			<Template.Title>Операции</Template.Title>
+			<Stack gap="md" maw={720}>
 				<MonthBudget accountId={accountId} />
 				<Stack gap="md" hiddenFrom="sm">
 					{accountSelect}
