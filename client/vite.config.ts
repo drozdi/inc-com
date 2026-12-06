@@ -20,7 +20,21 @@ export default defineConfig({
 			'@': path.resolve(__dirname, './src'),
 		},
 	},
-	plugins: [react(), tailwindcss(), tsconfigPaths()],
+	plugins: [
+		react(),
+		tailwindcss(),
+		tsconfigPaths(),
+		{
+			name: 'bust-index-js',
+			transformIndexHtml(html) {
+				const version = Date.now().toString(36);
+				return html.replace(
+					/src="(\.?\/)?index\.js"/,
+					`src="/index.js?v=${version}"`,
+				);
+			},
+		},
+	],
 	server: {
 		host: true,
 		port: 2999,

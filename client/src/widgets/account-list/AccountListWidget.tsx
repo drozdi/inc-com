@@ -134,6 +134,13 @@ function AccountCard({
 					</Menu.Item>
 					<Menu.Item
 						component={Link}
+						to={`/accounts/${account.id}/categories`}
+						onClick={(event) => event.stopPropagation()}
+					>
+						Статьи
+					</Menu.Item>
+					<Menu.Item
+						component={Link}
 						to={transactionNewUrl('expense', account.id)}
 						onClick={(event) => event.stopPropagation()}
 					>

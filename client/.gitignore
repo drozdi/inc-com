@@ -9,9 +9,12 @@ lerna-debug.log*
 
 node_modules
 reports
+!src/pages/reports/
+!src/pages/reports/**
 dist
 dist-ssr
 *.local
+public
 
 # Editor directories and files
 .vscode/*

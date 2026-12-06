@@ -1,6 +1,5 @@
 import { useItemCreate, useItemQuery, useItemUpdate } from '@/entities/item';
 import { defaultItem } from '@/entities/item/model/defaults';
-import { ItemCategoryMultiSelect } from '@/features/item-filter';
 import { Template } from '@/layouts';
 import {
 	Button,
@@ -30,7 +29,6 @@ export function ItemFormPage() {
 			name: defaultItem.name,
 			description: defaultItem.description ?? '',
 			unit: defaultItem.unit ?? '',
-			categoryIds: [] as string[],
 		},
 		validate: {
 			name: isNotEmpty('Введите название'),
@@ -43,7 +41,6 @@ export function ItemFormPage() {
 				name: item.name,
 				description: item.description ?? '',
 				unit: item.unit ?? '',
-				categoryIds: item.categoryIds.map(String),
 			});
 		}
 	}, [item, isEdit]);
@@ -53,7 +50,6 @@ export function ItemFormPage() {
 			name: values.name,
 			description: values.description || null,
 			unit: values.unit || null,
-			categoryIds: values.categoryIds.map(Number),
 		};
 
 		if (isEdit && itemId) {
@@ -82,12 +78,6 @@ export function ItemFormPage() {
 					{...form.getInputProps('description')}
 				/>
 				<TextInput label="Ед. изм." {...form.getInputProps('unit')} />
-				<ItemCategoryMultiSelect
-					itemName={form.values.name}
-					value={form.values.categoryIds}
-					onChange={(categoryIds) => form.setFieldValue('categoryIds', categoryIds)}
-					error={form.errors.categoryIds as string | undefined}
-				/>
 				<Group>
 					<Button
 						onClick={() => form.onSubmit(handleSubmit)()}

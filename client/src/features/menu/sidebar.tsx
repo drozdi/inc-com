@@ -6,11 +6,12 @@ import {
 	TbArrowBigUpLines,
 	TbArrowsExchange,
 	TbCategory,
+	TbChartPie,
 	TbHistory,
 	TbReceipt,
 	TbListDetails,
 	TbTable,
-	TbTags,
+	TbWallet,
 } from 'react-icons/tb';
 import { Link, useLocation, type Location } from 'react-router-dom';
 import classes from './sidebar.module.css';
@@ -84,15 +85,20 @@ const navItems: NavItem[] = [
 		matchPrefix: true,
 	},
 	{
-		label: 'Категории товаров',
-		icon: <TbTags />,
-		path: '/item-categories',
-	},
-	{
-		label: 'Категории транзакций',
+		label: 'Статьи',
 		icon: <TbCategory />,
 		path: '/categories',
 		matchPrefix: true,
+	},
+	{
+		label: 'Бюджет',
+		icon: <TbWallet />,
+		path: '/budget',
+	},
+	{
+		label: 'Отчёты',
+		icon: <TbChartPie />,
+		path: '/reports',
 	},
 	{
 		label: 'ФНС',
@@ -131,7 +137,7 @@ function NavbarLink({
 						{...props}
 						to={path}
 						onClick={(event) => {
-							props.onClick?.(event);
+							props['onClick']?.(event);
 							onNavigate?.();
 						}}
 					/>

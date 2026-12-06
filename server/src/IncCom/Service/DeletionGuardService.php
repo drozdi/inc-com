@@ -78,14 +78,9 @@ class DeletionGuardService
 
     private function countProductsForTag(Tag $tag): int
     {
-        return (int) $this->em->createQueryBuilder()
-            ->select('COUNT(DISTINCT p.id)')
-            ->from(Product::class, 'p')
-            ->innerJoin('p.itemCategories', 't')
-            ->where('t = :tag')
-            ->setParameter('tag', $tag)
-            ->getQuery()
-            ->getSingleScalarResult();
+        unset($tag);
+
+        return 0;
     }
 
     private function hasChildTagsWithProducts(Tag $tag): bool
@@ -95,16 +90,8 @@ class DeletionGuardService
             return false;
         }
 
-        $count = (int) $this->em->createQueryBuilder()
-            ->select('COUNT(DISTINCT p.id)')
-            ->from(Product::class, 'p')
-            ->innerJoin('p.itemCategories', 'child')
-            ->innerJoin('child.parent', 'parent')
-            ->where('parent = :tag')
-            ->setParameter('tag', $tag)
-            ->getQuery()
-            ->getSingleScalarResult();
+        unset($tag, $tagId);
 
-        return $count > 0;
+        return false;
     }
 }

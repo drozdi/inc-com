@@ -126,11 +126,19 @@ function mapTransactionPayload(
 
 		payload['items'] = data.items.map((item) => ({
 
-			itemId: item.itemId,
+			itemId: item.itemId > 0 ? item.itemId : undefined,
+
+			name: item.name ?? item.itemName,
+
+			source: item.source ?? 'manual',
+
+			categoryId: item.categoryId ?? undefined,
 
 			quantity: item.quantity,
 
 			price: item.price,
+
+			sum: item.sum,
 
 		}));
 

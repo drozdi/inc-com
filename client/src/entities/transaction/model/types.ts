@@ -15,10 +15,14 @@ export interface ITransferCounterparty {
 
 export interface ITransactionItem {
 	id?: number;
-	itemId: number;
+	itemId: number | null;
 	itemName?: string;
-	quantity: string;
-	price: string;
+	name?: string;
+	categoryId?: number | null;
+	categoryName?: string | null;
+	source?: string | null;
+	quantity: string | null;
+	price: string | null;
 	sum?: string;
 }
 
@@ -57,7 +61,11 @@ export interface ITransactionFilters {
 
 export interface ITransactionCreateItem {
 	itemId: number;
+	name?: string;
 	itemName?: string;
+	categoryId?: number | null;
+	source?: 'receipt' | 'manual';
+	sum?: string;
 	quantity: string;
 	price: string;
 }

@@ -311,14 +311,14 @@ export function MonthBudget({ accountId }: { accountId?: number }) {
 			) : null}
 			{categoriesQuery.isError ? (
 				<Text size="sm" c="red">
-					Не удалось загрузить категории
+					Не удалось загрузить статьи
 				</Text>
 			) : null}
 			<Table.ScrollContainer minWidth={640}>
 				<Table verticalSpacing="xs">
 					<Table.Thead>
 						<Table.Tr>
-							<Table.Th>Категория</Table.Th>
+							<Table.Th>Статья</Table.Th>
 							<Table.Th>План</Table.Th>
 							<Table.Th>Факт</Table.Th>
 							<Table.Th>Остаток</Table.Th>

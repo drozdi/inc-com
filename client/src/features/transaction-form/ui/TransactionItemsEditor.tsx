@@ -1,4 +1,5 @@
 import { useItemsQuery } from '@/entities/item';
+import { api } from '@/shared/api';
 import type { ITransactionCreateItem } from '@/entities/transaction';
 import { formatBalance } from '@/shared/utils/number-format';
 import {
@@ -17,15 +18,24 @@ import { keepPreviousData } from '@tanstack/react-query';
 import { useMemo, useRef, useState } from 'react';
 import { FiPlus, FiTrash2 } from 'react-icons/fi';
 
+interface CategoryOption {
+	value: string;
+	label: string;
+}
+
 interface TransactionItemsEditorProps {
 	items: ITransactionCreateItem[];
 	onChange: (items: ITransactionCreateItem[]) => void;
+	categories?: CategoryOption[];
+	accountId?: number;
 	disabled?: boolean;
 }
 
 interface TransactionItemRowProps {
 	item: ITransactionCreateItem;
 	search: string;
+	categories: CategoryOption[];
+	accountId?: number;
 	disabled: boolean;
 	onSearchChange: (value: string) => void;
 	onUpdate: (patch: Partial<ITransactionCreateItem>) => void;
@@ -50,9 +60,33 @@ function catalogLabel(item: { name: string; unit: string | null }): string {
 	return item.unit ? `${item.name} (${item.unit})` : item.name;
 }
 
+function draftName(item: ITransactionCreateItem): string {
+	return item.itemName?.trim() || item.name?.trim() || '';
+}
+
+async function suggestCategory(
+	accountId: number | undefined,
+	name: string,
+	onUpdate: (patch: Partial<ITransactionCreateItem>) => void,
+) {
+	const productName = name.replace(/\s*\([^)]*\)\s*$/, '').trim();
+	if (!accountId || !productName) {
+		return;
+	}
+	const response = await api.get<{ categoryId: number }>(
+		`/accounts/${accountId}/categories/suggest`,
+		{ params: { name: productName } },
+	);
+	if (response.data.categoryId > 0) {
+		onUpdate({ categoryId: response.data.categoryId });
+	}
+}
+
 function TransactionItemRow({
 	item,
 	search,
+	categories,
+	accountId,
 	disabled,
 	onSearchChange,
 	onUpdate,
@@ -63,9 +97,11 @@ function TransactionItemRow({
 		() => ({
 			limit: 100,
 			offset: 0,
+			...(accountId ? { account: accountId } : {}),
+			...(item.categoryId ? { category: item.categoryId } : {}),
 			...(trimmedSearch ? { search: trimmedSearch } : {}),
 		}),
-		[trimmedSearch],
+		[accountId, item.categoryId, trimmedSearch],
 	);
 	const { data: itemsData } = useItemsQuery(listParams, {
 		placeholderData: keepPreviousData,
@@ -76,19 +112,19 @@ function TransactionItemRow({
 			value: String(catalogItem.id),
 			label: catalogLabel(catalogItem),
 		}));
-		if (!item.itemId || !item.itemName) {
-			return options;
+		const pendingName = draftName(item);
+		if (!item.itemId && pendingName) {
+			options.unshift({ value: `name:${pendingName}`, label: `${pendingName} (новый)` });
 		}
-		const value = String(item.itemId);
-		if (!options.some((option) => option.value === value)) {
-			options.push({ value, label: item.itemName });
+		if (item.itemId && item.itemName && !options.some((option) => option.value === String(item.itemId))) {
+			options.push({ value: String(item.itemId), label: item.itemName });
 		}
 		return options;
-	}, [itemsData?.items, item.itemId, item.itemName]);
+	}, [itemsData?.items, item]);
 
 	const selectedLabel = item.itemId
-		? (itemOptions.find((option) => option.value === String(item.itemId))
-				?.label ?? item.itemName)
+		? (itemOptions.find((option) => option.value === String(item.itemId))?.label ??
+			item.itemName)
 		: undefined;
 
 	function handleSearchChange(value: string) {
@@ -106,19 +142,59 @@ function TransactionItemRow({
 			verticalSpacing="xs"
 			style={{ alignItems: 'end' }}
 		>
+			<Select
+				label="Статья"
+				data={categories}
+				value={item.categoryId ? String(item.categoryId) : null}
+				onChange={(value) => {
+					const category = categories.find((option) => option.value === value);
+					onUpdate({
+						categoryId: value ? Number(value) : undefined,
+						...(item.source !== 'receipt' && category && !draftName(item)
+							? { name: category.label, itemName: category.label }
+							: {}),
+					});
+				}}
+				placeholder="Выберите статью"
+				searchable
+				clearable
+				disabled={disabled}
+				style={{ gridColumn: '1 / -1' }}
+			/>
 			<Box miw={0} style={{ gridColumn: '1 / -1' }}>
 				<Select
 					label="Товар"
+					description="Необязательно. Если выбрать, статья подставится сама"
 					data={itemOptions}
-					value={item.itemId ? String(item.itemId) : null}
-					onChange={(value, option) =>
-						onUpdate({
-							itemId: value ? Number(value) : 0,
-							...(value && option?.label ? { itemName: option.label } : {}),
-						})
+					value={
+						item.itemId
+							? String(item.itemId)
+							: draftName(item)
+								? `name:${draftName(item)}`
+								: null
 					}
+					onChange={(value, option) => {
+						if (!value) {
+							onUpdate({ itemId: 0 });
+							return;
+						}
+						if (value.startsWith('name:')) {
+							const name = value.slice(5);
+							onUpdate({ itemId: 0, name, itemName: name });
+							void suggestCategory(accountId, name, onUpdate);
+							return;
+						}
+						const name = option?.label ?? item.itemName ?? '';
+						onUpdate({
+							itemId: Number(value),
+							name,
+							itemName: name,
+						});
+						void suggestCategory(accountId, name, onUpdate);
+					}}
 					onSearchChange={handleSearchChange}
-					placeholder="Выберите товар"
+					clearable
+					placeholder="Товар не обязателен"
 					searchable
 					filter={({ options }) => options}
 					nothingFoundMessage="Товары не найдены"
@@ -129,11 +205,7 @@ function TransactionItemRow({
 				miw={0}
 				label="Кол-во"
 				value={Number(item.quantity)}
-				onChange={(value) =>
-					onUpdate({
-						quantity: String(value ?? 0),
-					})
-				}
+				onChange={(value) => onUpdate({ quantity: String(value ?? 0) })}
 				min={0}
 				decimalScale={3}
 				disabled={disabled}
@@ -142,11 +214,7 @@ function TransactionItemRow({
 				miw={0}
 				label="Цена"
 				value={Number(item.price)}
-				onChange={(value) =>
-					onUpdate({
-						price: String(value ?? 0),
-					})
-				}
+				onChange={(value) => onUpdate({ price: String(value ?? 0) })}
 				min={0}
 				decimalScale={2}
 				disabled={disabled}
@@ -176,6 +244,8 @@ function TransactionItemRow({
 export function TransactionItemsEditor({
 	items,
 	onChange,
+	categories = [],
+	accountId,
 	disabled = false,
 }: TransactionItemsEditorProps) {
 	const [searches, setSearches] = useState<string[]>([]);
@@ -198,19 +268,12 @@ export function TransactionItemsEditor({
 	}
 
 	function updateItem(index: number, patch: Partial<ITransactionCreateItem>) {
-		onChange(
-			items.map((item, itemIndex) =>
-				itemIndex === index ? { ...item, ...patch } : item,
-			),
-		);
+		onChange(items.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)));
 	}
 
 	function changeSearch(index: number, value: string) {
 		setSearches((current) => {
-			const next = Array.from(
-				{ length: items.length },
-				(_, itemIndex) => current[itemIndex] ?? '',
-			);
+			const next = Array.from({ length: items.length }, (_, itemIndex) => current[itemIndex] ?? '');
 			if (next[index] === value) {
 				return current;
 			}
@@ -227,9 +290,7 @@ export function TransactionItemsEditor({
 	function removeItem(index: number) {
 		rowIdsRef.current.splice(index, 1);
 		onChange(items.filter((_, itemIndex) => itemIndex !== index));
-		setSearches((current) =>
-			current.filter((_, itemIndex) => itemIndex !== index),
-		);
+		setSearches((current) => current.filter((_, itemIndex) => itemIndex !== index));
 	}
 
 	return (
@@ -256,6 +317,8 @@ export function TransactionItemsEditor({
 						key={rowKey(index)}
 						item={item}
 						search={searches[index] ?? ''}
+						categories={categories}
+						accountId={accountId}
 						disabled={disabled}
 						onSearchChange={(value) => changeSearch(index, value)}
 						onUpdate={(patch) => updateItem(index, patch)}

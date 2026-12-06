@@ -7,6 +7,7 @@ import {
 	type ITransferPayload,
 } from '@/entities/transfer';
 import { useTransactionCategoriesQuery } from '@/entities/transaction-category';
+import { Template } from '@/layouts';
 import { notification } from '@/shared/notification';
 import {
 	AccountColorDot,
@@ -24,7 +25,6 @@ import { balanceInputProps } from '@/shared/utils/number-format';
 import { getErrorMessage } from '@/shared/utils/error';
 import {
 	Button,
-	Group,
 	NumberInput,
 	Select,
 	Stack,
@@ -323,7 +323,8 @@ export function TransferForm({
 	const toAccountProps = form.getInputProps('toAccountId');
 
 	return (
-		<form onSubmit={form.onSubmit(handleSubmit)}>
+		<>
+		<form id="transfer-form" onSubmit={form.onSubmit(handleSubmit)}>
 			<Stack>
 			<Select
 				label="Счёт списания"
@@ -389,7 +390,7 @@ export function TransferForm({
 				w="100%"
 			/>
 			<Select
-				label="Категория списания"
+				label="Статья списания"
 				data={outgoingCategoryOptions}
 				{...form.getInputProps('outgoingCategoryId')}
 				searchable
@@ -399,14 +400,14 @@ export function TransferForm({
 					!fromAccountId
 						? 'Сначала выберите счёт списания'
 						: outgoingCategoryOptions.length
-							? 'Выберите категорию расхода'
-							: 'Нет категорий расхода'
+							? 'Выберите статью расхода'
+							: 'Нет статей расхода'
 				}
-				nothingFoundMessage="Категории не найдены"
+				nothingFoundMessage="Статьи не найдены"
 				w="100%"
 			/>
 			<Select
-				label="Категория зачисления"
+				label="Статья зачисления"
 				data={incomingCategoryOptions}
 				{...form.getInputProps('incomingCategoryId')}
 				searchable
@@ -416,10 +417,10 @@ export function TransferForm({
 					!toAccountId
 						? 'Сначала выберите счёт зачисления'
 						: incomingCategoryOptions.length
-							? 'Выберите категорию дохода'
-							: 'Нет категорий дохода'
+							? 'Выберите статью дохода'
+							: 'Нет статей дохода'
 				}
-				nothingFoundMessage="Категории не найдены"
+				nothingFoundMessage="Статьи не найдены"
 				w="100%"
 			/>
 			<NumberInput
@@ -441,12 +442,13 @@ export function TransferForm({
 				{...form.getInputProps('comment')}
 				w="100%"
 			/>
-			<Group>
-				<Button type="submit" loading={loading} color="green">
-					{id ? 'Сохранить' : 'Создать'}
-				</Button>
-			</Group>
 			</Stack>
 		</form>
+		<Template.Footer>
+			<Button type="submit" form="transfer-form" size="sm" loading={loading} color="green">
+				{id ? 'Сохранить' : 'Создать'}
+			</Button>
+		</Template.Footer>
+		</>
 	);
 }

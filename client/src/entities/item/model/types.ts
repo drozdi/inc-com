@@ -10,6 +10,8 @@ export interface IItem {
 
 	categoryIds: number[];
 
+	categoryLabel?: string | null;
+
 }
 
 
@@ -19,6 +21,8 @@ export interface IItemFilters {
 	search?: string;
 
 	category?: number;
+
+	account?: number;
 
 }
 

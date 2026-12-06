@@ -689,9 +689,19 @@ class TransactionsController extends AbstractController
 
                     'id' => $item->getId(),
 
-                    'itemId' => $item->getItem()->getId(),
+                    'itemId' => $item->getItem()?->getId(),
 
-                    'itemName' => $item->getItem()->getName(),
+                    'itemName' => $item->getItem()?->getName() ?? $item->getName(),
+
+                    'name' => $item->getName(),
+
+                    'categoryId' => $item->getCategory()->getId(),
+
+                    'categoryName' => $item->getCategory()->getLabel(),
+
+                    'source' => $item->getSource(),
+
+                    'note' => $item->getNote(),
 
                     'quantity' => $item->getQuantity(),
 
@@ -723,9 +733,9 @@ class TransactionsController extends AbstractController
 
             'authorId' => $transaction->getAuthor()?->getId(),
 
-            'categoryId' => $transaction->getCategory()?->getId(),
+            'categoryId' => null,
 
-            'categoryName' => $transaction->getCategory()?->getLabel(),
+            'categoryName' => $this->lineCategoryLabel($transaction),
 
             'mcc' => $transaction->getMcc(),
 
@@ -760,6 +770,22 @@ class TransactionsController extends AbstractController
      * @return array<string, mixed>|null
 
      */
+
+    private function lineCategoryLabel(Transaction $transaction): ?string
+    {
+        $names = [];
+        foreach ($transaction->getItems() as $item) {
+            if (!$item instanceof TransactionItem) {
+                continue;
+            }
+            $label = trim($item->getCategory()->getLabel());
+            if ($label !== '' && !in_array($label, $names, true)) {
+                $names[] = $label;
+            }
+        }
+
+        return $names === [] ? null : implode(', ', $names);
+    }
 
     private function mapTransferCounterparty(Transaction $transaction): ?array
 

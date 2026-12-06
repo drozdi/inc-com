@@ -459,9 +459,9 @@ class TransfersController extends AbstractController
 
             'incomingTransactionId' => $transfer->getIncomingTransaction()?->getId(),
 
-            'outgoingCategoryId' => $transfer->getOutgoingTransaction()?->getCategory()?->getId(),
+            'outgoingCategoryId' => null,
 
-            'incomingCategoryId' => $transfer->getIncomingTransaction()?->getCategory()?->getId(),
+            'incomingCategoryId' => null,
 
         ];
 

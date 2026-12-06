@@ -143,26 +143,6 @@ class TransferService
                 $incoming->setComment($comment);
             }
 
-            if ($this->hasCategoryUpdate($data, 'outgoing') && $outgoing !== null) {
-                $outgoing->setCategory(
-                    $this->resolveTransferCategory(
-                        $this->resolveCategoryId($data, 'outgoing'),
-                        $fromAccount,
-                        TransactionType::Expense,
-                    ),
-                );
-            }
-
-            if ($this->hasCategoryUpdate($data, 'incoming') && $incoming !== null) {
-                $incoming->setCategory(
-                    $this->resolveTransferCategory(
-                        $this->resolveCategoryId($data, 'incoming'),
-                        $toAccount,
-                        TransactionType::Income,
-                    ),
-                );
-            }
-
             if (bccomp($oldAmount, $newAmount, 2) !== 0) {
                 $this->balanceService->applyDelta($fromAccount, $oldAmount);
                 $this->balanceService->applyDelta($toAccount, bcsub('0.00', $oldAmount, 2));
@@ -225,7 +205,7 @@ class TransferService
         $transaction->setAmount($amount);
         $transaction->setDate($date);
         $transaction->setComment($comment);
-        $transaction->setCategory($category);
+        unset($category);
         $transaction->setIsManualAmount(true);
         $transaction->setTransfer($transfer);
 

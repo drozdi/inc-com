@@ -8,6 +8,7 @@ use IncCom\Repository\AccountRepository;
 use IncCom\Repository\CategoryRepository;
 use IncCom\Security\Voter\AccountVoter;
 use IncCom\Security\Voter\TransactionCategoryVoter;
+use IncCom\Service\CategoryCatalog;
 use IncCom\Service\IncComManager;
 use IncCom\Service\PaginationService;
 use Main\Entity\User;
@@ -28,6 +29,7 @@ class TransactionCategoriesController extends AbstractController
         private readonly CategoryRepository $categoryRepository,
         private readonly PaginationService $paginationService,
         private readonly IncComManager $incComManager,
+        private readonly CategoryCatalog $categoryCatalog,
     ) {
     }
 
@@ -106,6 +108,20 @@ class TransactionCategoriesController extends AbstractController
         return $this->json($this->mapCategory($category), Response::HTTP_CREATED);
     }
 
+    #[Route('/suggest', name: 'suggest', methods: ['GET'])]
+    public function suggest(int $accountId, Request $request, #[CurrentUser] ?User $user): JsonResponse
+    {
+        if (!$user instanceof User) {
+            return $this->json(['error' => 'Unauthorized'], Response::HTTP_UNAUTHORIZED);
+        }
+        $account = $this->findAccountOr404($accountId);
+        $this->denyAccessUnlessGranted(AccountVoter::VIEW, $account);
+        $name = trim((string) $request->query->get('name', ''));
+        $category = $this->categoryCatalog->suggest($account, $name);
+
+        return $this->json(['categoryId' => $category->getId(), 'name' => $category->getLabel()]);
+    }
+
     #[Route('/copy', name: 'copy', methods: ['POST'])]
     public function copy(int $accountId, Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
@@ -180,6 +196,9 @@ class TransactionCategoriesController extends AbstractController
         }
 
         $category = $this->findCategoryInAccountOr404($accountId, $id);
+        if ($category->isDefault()) {
+            return $this->json(['error' => 'Статью по умолчанию удалить нельзя'], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
         $this->denyAccessUnlessGranted(TransactionCategoryVoter::DELETE, $category);
 
         try {
@@ -229,6 +248,15 @@ class TransactionCategoriesController extends AbstractController
         if (array_key_exists('type', $data)) {
             $mapped['type'] = $data['type'];
         }
+        if (array_key_exists('keywords', $data)) {
+            $mapped['keywords'] = is_string($data['keywords']) ? $data['keywords'] : null;
+        }
+        if (array_key_exists('alias', $data)) {
+            $mapped['alias'] = is_string($data['alias']) ? $data['alias'] : null;
+        }
+        if (array_key_exists('parentId', $data)) {
+            $mapped['parent_id'] = $data['parentId'] !== null ? (int) $data['parentId'] : null;
+        }
 
         return $mapped;
     }
@@ -247,6 +275,10 @@ class TransactionCategoriesController extends AbstractController
             'createdById' => $category->getCreatedBy()?->getId(),
             'createdAt' => $this->formatDateTime($category->getCreatedAt()),
             'updatedAt' => $this->formatDateTime($category->getXTimestamp()),
+            'keywords' => $category->getKeywords(),
+            'alias' => $category->getAlias(),
+            'parentId' => $category->getParent()?->getId(),
+            'isDefault' => $category->isDefault(),
         ];
     }
 

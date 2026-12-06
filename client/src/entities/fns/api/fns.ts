@@ -34,6 +34,8 @@ export interface FnsReceiptItem {
 	itemName: string;
 	quantity: string;
 	price: string;
+	categoryId?: number;
+	source?: 'receipt' | 'manual';
 }
 
 export interface FnsReceiptPayload {
@@ -45,6 +47,7 @@ export interface FnsReceiptPayload {
 	date?: string | null;
 	t?: string | null;
 	n?: string | null;
+	accountId?: number | null;
 }
 
 export interface FnsReceiptResult {

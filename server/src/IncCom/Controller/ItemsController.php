@@ -88,6 +88,12 @@ class ItemsController extends AbstractController
 
         }
 
+        if ($request->query->has('account')) {
+
+            $filters['account'] = (int) $request->query->get('account');
+
+        }
+
         if ($request->query->has('search')) {
 
             $filters['search'] = $request->query->get('search');
@@ -110,12 +116,20 @@ class ItemsController extends AbstractController
 
 
 
+        $accountId = $request->query->has('account') ? (int) $request->query->get('account') : 0;
+        $productIds = [];
+        foreach ($paginated->items as $product) {
+            if ($product instanceof Product && $product->getId() !== null) {
+                $productIds[] = $product->getId();
+            }
+        }
+        $categories = $accountId > 0
+            ? $this->productRepository->categoriesForAccount($accountId, $productIds)
+            : [];
+
         $items = array_map(
-
-            fn (Product $product) => $this->mapProduct($product),
-
+            fn (Product $product) => $this->mapProduct($product, $categories[$product->getId()] ?? null),
             $paginated->items,
-
         );
 
 
@@ -170,7 +184,7 @@ class ItemsController extends AbstractController
 
         $name = trim($data['name']);
 
-        if ($this->productRepository->findOneByUserAndName($user->getId(), $name) !== null) {
+        if ($this->productRepository->findOneByName($name) !== null) {
 
             return $this->json(['error' => 'Item with this name already exists'], Response::HTTP_CONFLICT);
 
@@ -181,8 +195,6 @@ class ItemsController extends AbstractController
         $product = new Product();
 
         $product->setName($name);
-
-        $product->setUser($user);
 
 
 
@@ -271,7 +283,7 @@ class ItemsController extends AbstractController
 
             $name = trim($data['name']);
 
-            $duplicate = $this->productRepository->findOneByUserAndName($user->getId(), $name);
+            $duplicate = $this->productRepository->findOneByName($name);
 
             if ($duplicate !== null && $duplicate->getId() !== $product->getId()) {
 
@@ -391,6 +403,10 @@ class ItemsController extends AbstractController
 
     {
 
+        unset($product, $categoryIds, $user);
+
+        return;
+
         if ($categoryIds === null) {
 
             return;
@@ -439,35 +455,21 @@ class ItemsController extends AbstractController
 
      */
 
-    private function mapProduct(Product $product): array
-
+    /**
+     * @param array{categoryId: int, categoryLabel: string}|null $category
+     *
+     * @return array<string, mixed>
+     */
+    private function mapProduct(Product $product, ?array $category = null): array
     {
-
-        $categoryIds = [];
-
-        foreach ($product->getItemCategories() as $tag) {
-
-            if ($tag instanceof Tag && $tag->getId() !== null) {
-
-                $categoryIds[] = $tag->getId();
-
-            }
-
-        }
-
-
-
         return [
-
             'id' => $product->getId(),
-
             'name' => $product->getName(),
-
             'description' => $product->getDescription(),
-
             'unit' => $product->getUnit(),
-
-            'categoryIds' => $categoryIds,
+            'categoryIds' => [],
+            'categoryId' => $category['categoryId'] ?? null,
+            'categoryLabel' => $category['categoryLabel'] ?? null,
 
         ];
 

@@ -21,6 +21,7 @@ class FnsReceiptService
         private readonly MobileFnsClient $mobileFnsClient,
         private readonly FiscalQrBuilder $fiscalQrBuilder,
         private readonly ProductRepository $productRepository,
+        private readonly CategoryCatalog $categoryCatalog,
         private readonly EntityManagerInterface $entityManager,
     ) {
     }
@@ -160,13 +161,12 @@ class FnsReceiptService
             throw new BadRequestHttpException('Пользователь не найден');
         }
 
-        $existing = $this->productRepository->findOneByUserAndName($userId, $name);
+        $existing = $this->productRepository->findOneByName($name);
         if ($existing instanceof Product) {
             return $existing;
         }
 
         $product = new Product();
-        $product->setUser($user);
         $product->setLabel($name);
         $this->entityManager->persist($product);
         $this->entityManager->flush();
@@ -191,8 +191,13 @@ class FnsReceiptService
             if (!$product instanceof Product) {
                 continue;
             }
+            $category = $this->categoryCatalog->suggest($transaction->getAccount(), $product->getLabel());
+            $this->categoryCatalog->assign($transaction->getAccount(), $product, $category);
             $item = new TransactionItem();
             $item->setItem($product);
+            $item->setCategory($category);
+            $item->setName($product->getLabel());
+            $item->setSource('receipt');
             $item->setQuantity($row['quantity']);
             $item->setPrice($row['price']);
             $item->computeSum();

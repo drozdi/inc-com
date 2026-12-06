@@ -76,7 +76,7 @@ export function CategoryCopyModal({
 		}
 
 		if (selectedIds.length === 0) {
-			notification.error('Ошибка', 'Выберите категории для копирования');
+			notification.error('Ошибка', 'Выберите статьи для копирования');
 			return;
 		}
 
@@ -101,7 +101,7 @@ export function CategoryCopyModal({
 			);
 			onClose();
 		} catch (e: unknown) {
-			const error = getErrorMessage(e, 'Не удалось скопировать категории');
+			const error = getErrorMessage(e, 'Не удалось скопировать статьи');
 			notification.error('Ошибка', error);
 		} finally {
 			setLoading(false);
@@ -115,7 +115,7 @@ export function CategoryCopyModal({
 	}
 
 	return (
-		<Modal opened={opened} onClose={onClose} title="Копирование категорий">
+		<Modal opened={opened} onClose={onClose} title="Копирование статей">
 			<Stack>
 				<Select
 					label="Исходный счёт"
@@ -137,7 +137,7 @@ export function CategoryCopyModal({
 					searchable
 				/>
 				<Select
-					label="Тип категорий"
+					label="Тип статей"
 					data={typeSelectOptions}
 					value={typeFilter}
 					onChange={(value) => {
@@ -146,10 +146,10 @@ export function CategoryCopyModal({
 					}}
 				/>
 				<Text size="sm" c="dimmed">
-					Категории для копирования
+					Статьи для копирования
 				</Text>
 				{filteredCategories.length === 0 ? (
-					<Text size="sm">Нет категорий для выбранного счёта и типа</Text>
+					<Text size="sm">Нет статей для выбранного счёта и типа</Text>
 				) : (
 					filteredCategories.map((category) => (
 						<Checkbox

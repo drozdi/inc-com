@@ -299,6 +299,19 @@ class IncComManager extends AbstractManager  {
         if (array_key_exists('type', $arCategory)) {
             $category->setType($arCategory['type']);
         }
+        if (array_key_exists('keywords', $arCategory)) {
+            $keywords = $arCategory['keywords'];
+            $category->setKeywords(is_string($keywords) ? $keywords : null);
+        }
+        if (array_key_exists('alias', $arCategory)) {
+            $alias = $arCategory['alias'];
+            $category->setAlias(is_string($alias) ? $alias : null);
+        }
+        if (array_key_exists('parent_id', $arCategory)) {
+            $parentId = (int) $arCategory['parent_id'];
+            $parent = $parentId > 0 ? $this->getCategoryRepository()->find($parentId) : null;
+            $category->setParent($parent instanceof Category ? $parent : null);
+        }
         if (array_key_exists('account_id', $arCategory)) {
             $category->setAccount($this->getAccountRepository()->find((int)$arCategory['account_id']));
         } elseif (array_key_exists('account', $arCategory) && $arCategory['account'] instanceof Account) {

@@ -26,6 +26,7 @@ class TransactionService
         private readonly AccountRepository $accountRepository,
         private readonly CategoryRepository $categoryRepository,
         private readonly ProductRepository $productRepository,
+        private readonly CategoryCatalog $categoryCatalog,
     ) {
     }
 
@@ -39,7 +40,7 @@ class TransactionService
         return $this->em->wrapInTransaction(function () use ($data, $author): Transaction {
             $transaction = new Transaction();
             $transaction->setAuthor($author);
-            $this->populateTransaction($transaction, $data);
+            $this->populateTransaction($transaction, $data, $author);
 
             $this->balanceService->applyDelta(
                 $transaction->getAccount(),
@@ -62,11 +63,11 @@ class TransactionService
     {
         $this->assertAuthor($transaction, $author);
 
-        return $this->em->wrapInTransaction(function () use ($transaction, $data): Transaction {
+        return $this->em->wrapInTransaction(function () use ($transaction, $data, $author): Transaction {
             $oldAccount = $transaction->getAccount();
             $oldDelta = $this->computeBalanceDelta($transaction);
 
-            $this->populateTransaction($transaction, $data);
+            $this->populateTransaction($transaction, $data, $author);
 
             $this->balanceService->applyDelta($oldAccount, $this->invertDelta($oldDelta));
             $this->balanceService->applyDelta(
@@ -99,9 +100,77 @@ class TransactionService
     }
 
     /**
+     * Replace transaction items from FNS receipt_json and recalculate amount.
+     *
+     * @param array<string, mixed> $receiptJson
+     */
+    public function applyReceiptItems(Transaction $transaction, array $receiptJson, User $author): Transaction
+    {
+        $this->assertAuthor($transaction, $author);
+
+        if ($transaction->getType() !== TransactionType::Expense) {
+            throw new \InvalidArgumentException('Позиции из чека применяются только к расходу.');
+        }
+
+        $parsed = (new ReceiptJsonParser())->extractItems($receiptJson);
+        if ($parsed === []) {
+            throw new \InvalidArgumentException('В чеке нет позиций для импорта.');
+        }
+
+        return $this->em->wrapInTransaction(function () use ($transaction, $parsed, $author): Transaction {
+            $oldAccount = $transaction->getAccount();
+            $oldDelta = $this->computeBalanceDelta($transaction);
+
+            $itemsPayload = [];
+            foreach ($parsed as $row) {
+                $product = $this->findOrCreateProduct($author, $row['name']);
+                $itemsPayload[] = [
+                    'item' => $product,
+                    'quantity' => $row['quantity'],
+                    'price' => $row['price'],
+                ];
+            }
+
+            $transaction->setIsManualAmount(false);
+            $this->syncItems($transaction, $itemsPayload, $author);
+            $transaction->setAmount($this->sumItems($transaction));
+
+            $this->balanceService->applyDelta($oldAccount, $this->invertDelta($oldDelta));
+            $this->balanceService->applyDelta(
+                $transaction->getAccount(),
+                $this->computeBalanceDelta($transaction),
+            );
+
+            $this->em->flush();
+
+            return $transaction;
+        });
+    }
+
+    private function findOrCreateProduct(User $user, string $name): Product
+    {
+        $userId = $user->getId();
+        if (null === $userId) {
+            throw new \InvalidArgumentException('User id is required.');
+        }
+
+        $existing = $this->productRepository->findOneByName($name);
+        if ($existing instanceof Product) {
+            return $existing;
+        }
+
+        $product = new Product();
+        $product->setName($name);
+        $this->em->persist($product);
+        $this->em->flush();
+
+        return $product;
+    }
+
+    /**
      * @param array<string, mixed> $data
      */
-    private function populateTransaction(Transaction $transaction, array $data): void
+    private function populateTransaction(Transaction $transaction, array $data, User $author): void
     {
         if (array_key_exists('account', $data)) {
             $transaction->setAccount($this->resolveAccount($data['account']));
@@ -125,8 +194,11 @@ class TransactionService
             $transaction->setComment($data['comment']);
         }
 
-        if (array_key_exists('category', $data)) {
-            $transaction->setCategory($this->resolveCategory($data['category']));
+        if (array_key_exists('deviceId', $data) || array_key_exists('device_id', $data)) {
+            $raw = array_key_exists('deviceId', $data) ? $data['deviceId'] : $data['device_id'];
+            $transaction->setDeviceId(
+                null !== $raw && '' !== $raw && (int) $raw > 0 ? (int) $raw : null,
+            );
         }
 
         if (array_key_exists('mcc', $data)) {
@@ -149,17 +221,33 @@ class TransactionService
             $transaction->setFd($data['fd']);
         }
 
-        if (array_key_exists('receiptJson', $data) && is_array($data['receiptJson']) && $transaction->getReceiptJson() === null) {
-            $transaction->setReceiptJson($data['receiptJson']);
-            $transaction->setReceiptCheckedAt(new \DateTime());
-        }
-
         if (array_key_exists('isManualAmount', $data)) {
             $transaction->setIsManualAmount((bool) $data['isManualAmount']);
         }
 
+        if (array_key_exists('receiptQr', $data)) {
+            $transaction->setReceiptQr(is_string($data['receiptQr']) ? $data['receiptQr'] : null);
+        }
+        if (array_key_exists('sellerName', $data)) {
+            $transaction->setSellerName(is_string($data['sellerName']) ? $data['sellerName'] : null);
+        }
+        if (array_key_exists('fnsStatus', $data)) {
+            $transaction->setFnsStatus(is_string($data['fnsStatus']) ? $data['fnsStatus'] : null);
+        }
+        if (array_key_exists('receiptJson', $data) && is_array($data['receiptJson']) && null === $transaction->getReceiptJson()) {
+            /** @var array<string, mixed> $receiptJson */
+            $receiptJson = $data['receiptJson'];
+            $transaction->setReceiptJson($receiptJson);
+            $transaction->setReceiptCheckedAt(new \DateTime());
+        }
+
         if (array_key_exists('items', $data)) {
-            $this->syncItems($transaction, $data['items']);
+            $this->syncItems($transaction, $data['items'], $author);
+        } elseif (!$transaction->getId() && null === $transaction->getTransfer() && array_key_exists('amount', $data)) {
+            $this->syncItems($transaction, [[
+                'sum' => (string) $data['amount'],
+                'source' => 'manual',
+            ]], $author);
         }
 
         if ($this->shouldAutoCalculateAmount($transaction)) {
@@ -174,7 +262,7 @@ class TransactionService
     /**
      * @param array<int, array<string, mixed>> $items
      */
-    private function syncItems(Transaction $transaction, array $items): void
+    private function syncItems(Transaction $transaction, array $items, User $author): void
     {
         foreach ($transaction->getItems()->toArray() as $existing) {
             $transaction->removeItem($existing);
@@ -187,10 +275,32 @@ class TransactionService
             }
 
             $transactionItem = new TransactionItem();
-            $transactionItem->setItem($this->resolveProduct($itemData['item'] ?? null));
-            $transactionItem->setQuantity((string) ($itemData['quantity'] ?? '0'));
-            $transactionItem->setPrice((string) ($itemData['price'] ?? '0'));
-            $transactionItem->computeSum();
+            $name = isset($itemData['name']) && is_string($itemData['name']) ? trim($itemData['name']) : '';
+            $source = ($itemData['source'] ?? '') === 'receipt' ? 'receipt' : 'manual';
+            $productRef = $itemData['item'] ?? null;
+            $product = null;
+            if ('receipt' === $source && '' !== $name && (null === $productRef || 0 === $productRef || '0' === $productRef)) {
+                $product = $this->findOrCreateProduct($author, $name);
+            } elseif (null !== $productRef && 0 !== $productRef && '0' !== $productRef) {
+                $product = $this->resolveProduct($productRef);
+            }
+            $category = $this->resolveLineCategory($transaction, $itemData, $name, $product);
+            if ($product instanceof Product && 'expense' === $transaction->getType()->value) {
+                $this->categoryCatalog->assign($transaction->getAccount(), $product, $category);
+            }
+            $transactionItem->setTransaction($transaction);
+            $transactionItem->setCategory($category);
+            $transactionItem->setName('' !== $name ? $name : $category->getLabel());
+            $transactionItem->setSource($source);
+            $transactionItem->setNote(isset($itemData['note']) && is_string($itemData['note']) ? $itemData['note'] : null);
+            $transactionItem->setItem($product);
+            if ('receipt' === $source) {
+                $transactionItem->setQuantity((string) ($itemData['quantity'] ?? '1'));
+                $transactionItem->setPrice((string) ($itemData['price'] ?? '0'));
+                $transactionItem->computeSum();
+            } else {
+                $transactionItem->setSum((string) ($itemData['sum'] ?? $itemData['price'] ?? '0'));
+            }
             $transaction->addItem($transactionItem);
         }
     }
@@ -252,6 +362,29 @@ class TransactionService
         }
 
         throw new \InvalidArgumentException('Invalid account.');
+    }
+
+    /**
+     * @param array<string, mixed> $itemData
+     */
+    private function resolveLineCategory(Transaction $transaction, array $itemData, string $name, ?Product $product): Category
+    {
+        $raw = $itemData['category'] ?? $itemData['categoryId'] ?? null;
+        if ($raw instanceof Category && $raw->getAccount()?->getId() === $transaction->getAccount()->getId()) {
+            return $raw;
+        }
+        if ((is_int($raw) || (is_string($raw) && ctype_digit($raw))) && (int) $raw > 0) {
+            $category = $this->categoryRepository->find((int) $raw);
+            if ($category instanceof Category && $category->getAccount()?->getId() === $transaction->getAccount()->getId()) {
+                return $category;
+            }
+        }
+
+        if ('expense' === $transaction->getType()->value) {
+            return $this->categoryCatalog->suggest($transaction->getAccount(), '' !== $name ? $name : ($product?->getName() ?? ''));
+        }
+
+        return $this->categoryCatalog->match($transaction->getAccount(), $transaction->getType()->value, $name);
     }
 
     private function resolveCategory(mixed $category): ?Category

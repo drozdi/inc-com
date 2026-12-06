@@ -26,8 +26,8 @@ import {
 	transferNewUrl,
 } from '@/shared/lib/transaction-url';
 import { TransactionTableWidget } from '@/widgets';
-import { MonthBudget } from './month-budget';
-import { Group, Select, Stack, Text } from '@mantine/core';
+import { InccomMonthTools } from './InccomMonthTools';
+import { Group, SegmentedControl, Select, Stack, Text } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -66,6 +66,7 @@ export function TransactionsListPage() {
 	const accountId = routeAccountId ?? queryAccountId;
 
 	const [typeFilter, setTypeFilter] = useState<string | null>(null);
+	const [view, setView] = useState<'goods' | 'categories'>('goods');
 	const [dateFrom, setDateFrom] = useState<Date | null>(null);
 	const [dateTo, setDateTo] = useState<Date | null>(null);
 
@@ -112,7 +113,7 @@ export function TransactionsListPage() {
 		<>
 			<Template.Title>Операции</Template.Title>
 			<Stack gap="md" maw={720}>
-				<MonthBudget accountId={accountId} />
+				<InccomMonthTools accountId={accountId ?? 0} />
 				<Stack gap="md" hiddenFrom="sm">
 					{accountSelect}
 					<Select
@@ -168,7 +169,15 @@ export function TransactionsListPage() {
 						w={160}
 					/>
 				</Group>
-				<TransactionTableWidget accountId={accountId} filters={filters} />
+				<SegmentedControl
+					value={view}
+					onChange={(value) => setView(value as 'goods' | 'categories')}
+					data={[
+						{ value: 'goods', label: 'По товарам' },
+						{ value: 'categories', label: 'По статьям' },
+					]}
+				/>
+				<TransactionTableWidget accountId={accountId} filters={filters} view={view} />
 			</Stack>
 		</>
 	);

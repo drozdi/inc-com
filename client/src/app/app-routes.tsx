@@ -20,9 +20,9 @@ import { CategoriesAccountPage } from '@/pages/categories/categories-account-pag
 
 import { CategoriesPage } from '@/pages/categories/categories-page';
 
+import { BudgetPage } from '@/pages/budget/budget-page';
 import { FnsSettingsPage } from '@/pages/fns/fns-settings-page';
-import { ItemCategoriesPage } from '@/pages/item-categories';
-
+import { ReportsPage } from '@/pages/reports/reports-page';
 import { ItemFormPage, ItemsListPage } from '@/pages/items';
 
 import { LkPage } from '@/pages/lk';
@@ -127,6 +127,8 @@ export function AppRouters() {
 
 				{ path: 'lk', element: <LkPage /> },
 				{ path: 'fns', element: <FnsSettingsPage /> },
+				{ path: 'budget', element: <BudgetPage /> },
+				{ path: 'reports', element: <ReportsPage /> },
 
 				{
 
@@ -216,7 +218,7 @@ export function AppRouters() {
 
 					path: 'item-categories',
 
-					element: <ItemCategoriesPage />,
+					element: <Navigate to="/categories" replace />,
 
 				},
 

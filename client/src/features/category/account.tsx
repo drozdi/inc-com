@@ -1,6 +1,7 @@
 import { useAccountsQuery } from '@/entities/account';
 import { useStoreUserProfile } from '@/entities/user';
 import { formatBalance } from '@/shared/utils/number-format';
+import { Template } from '@/layouts';
 import { Avatar, Loader, NavLink, Stack, Text, alpha } from '@mantine/core';
 import { TbAccessPoint } from 'react-icons/tb';
 import { Link } from 'react-router-dom';
@@ -40,6 +41,7 @@ export function CategoriesAccount() {
 
 	return (
 		<Stack>
+			<Template.Title>Статьи</Template.Title>
 			{accounts.map((item) => (
 				<Item key={item.id} account={item} />
 			))}

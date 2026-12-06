@@ -1,7 +1,7 @@
 import { useAccountsQuery, useEnumsTypeAccount } from '@/entities/account';
 import {
+	requestTransactionList,
 	useTransactionDelete,
-	useTransactionsQuery,
 	type ITransaction,
 	type ITransactionFilters,
 	type ITransactionItem,
@@ -33,6 +33,7 @@ import {
 	UnstyledButton,
 } from '@mantine/core';
 import { modals } from '@mantine/modals';
+import { useQueries } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { TbTrash } from 'react-icons/tb';
 import { Link } from 'react-router-dom';
@@ -40,6 +41,7 @@ import { Link } from 'react-router-dom';
 interface TransactionTableWidgetProps {
 	accountId?: number;
 	filters?: Omit<ITransactionFilters, 'accountId'>;
+	view?: 'goods' | 'categories';
 }
 
 interface JournalAccount {
@@ -229,12 +231,20 @@ function showsItemBreakdown(transaction: ITransaction): boolean {
 	);
 }
 
-function itemLabel(item: ITransactionItem): string {
-	const name = item.itemName?.trim();
-	if (name) {
-		return name;
-	}
-	return `Товар #${item.itemId}`;
+function goodsLabel(item: ITransactionItem): string {
+	return (
+		item.itemName?.trim() ||
+		item.name?.trim() ||
+		(item.itemId ? `Товар #${item.itemId}` : 'Позиция')
+	);
+}
+
+function articleLabel(item: ITransactionItem): string {
+	return item.categoryName?.trim() || 'Без категории';
+}
+
+function itemLabel(item: ITransactionItem, view: 'goods' | 'categories'): string {
+	return view === 'categories' ? articleLabel(item) : goodsLabel(item);
 }
 
 function formatPositionCount(count: number): string {
@@ -249,8 +259,11 @@ function formatPositionCount(count: number): string {
 	return `${count} позиций`;
 }
 
-function formatItemsSummary(items: ITransactionItem[]): string {
-	const head = items.slice(0, 2).map(itemLabel);
+function formatItemsSummary(
+	items: ITransactionItem[],
+	view: 'goods' | 'categories',
+): string {
+	const head = items.slice(0, 2).map((item) => itemLabel(item, view));
 	const hidden = items.length - head.length;
 	const names = hidden > 0 ? `${head.join(', ')}…` : head.join(', ');
 	return `${formatPositionCount(items.length)}: ${names}`;
@@ -444,9 +457,11 @@ function amountTone(type: ITransaction['type'], isTransfer: boolean): string {
 function TransactionAmountCell({
 	transaction,
 	amountText,
+	view,
 }: {
 	transaction: ITransaction;
 	amountText: string;
+	view: 'goods' | 'categories';
 }) {
 	const [opened, setOpened] = useState(false);
 	const showItems = showsItemBreakdown(transaction);
@@ -478,7 +493,7 @@ function TransactionAmountCell({
 						onClick={() => setOpened((value) => !value)}
 					>
 						<Text size="xs" c="blue" ta="right">
-							{formatItemsSummary(transaction.items)}
+							{formatItemsSummary(transaction.items, view)}
 							{opened ? ' · свернуть' : ''}
 						</Text>
 					</UnstyledButton>
@@ -490,13 +505,9 @@ function TransactionAmountCell({
 									size="xs"
 									ta="left"
 								>
-									{itemLabel(item)}
-									{' · '}
-									{item.quantity}
-									{' · '}
-									{formatBalance(item.price)}
-									{' · '}
-									{formatItemLineSum(item)}
+									{view === 'categories'
+										? `${articleLabel(item)} · ${formatItemLineSum(item)}`
+										: `${goodsLabel(item)} · ${item.quantity} · ${formatBalance(item.price)} · ${formatItemLineSum(item)}`}
 								</Text>
 							))}
 						</Stack>
@@ -546,9 +557,11 @@ function TransactionJournalRow({
 	accountsById,
 	currentUserId,
 	findTypeLabel,
+	view,
 	onDelete,
 }: {
 	transaction: ITransaction;
+	view: 'goods' | 'categories';
 	categoryLabel: string | null;
 	accountColor?: string;
 	accountLabel?: string | null;
@@ -562,9 +575,18 @@ function TransactionJournalRow({
 	const kindTitle = isTransfer
 		? formatTransferActionLabel(transaction.type)
 		: operationKindLabel(transaction.type);
-	const title = comment || categoryLabel || kindTitle;
+	const grouped =
+		view === 'categories'
+			? [
+					...new Set(
+						(transaction.items ?? []).map((item) => articleLabel(item)),
+					),
+				].join(', ')
+			: '';
+	const title = grouped || comment || categoryLabel || kindTitle;
 	const subtitleParts = [
-		comment && categoryLabel ? categoryLabel : null,
+		view === 'categories' && comment && comment !== title ? comment : null,
+		view === 'goods' && comment && categoryLabel ? categoryLabel : null,
 		accountLabel ?? null,
 		isTransfer
 			? formatTransferCounterpartyLine(
@@ -597,6 +619,7 @@ function TransactionJournalRow({
 				<TransactionAmountCell
 					transaction={transaction}
 					amountText={formatTransactionAmount(transaction, accountsById)}
+					view={view}
 				/>
 				<DeleteOperationButton onDelete={onDelete} />
 			</Group>
@@ -625,6 +648,7 @@ function JournalEntryRow({
 	showAccountLabel,
 	currentUserId,
 	findTypeLabel,
+	view,
 	onDelete,
 }: {
 	entry: JournalEntry;
@@ -634,6 +658,7 @@ function JournalEntryRow({
 	showAccountLabel: boolean;
 	currentUserId?: number;
 	findTypeLabel: (type: string) => string;
+	view: 'goods' | 'categories';
 	onDelete: () => void;
 }) {
 	switch (entry.kind) {
@@ -656,6 +681,7 @@ function JournalEntryRow({
 					accountsById={accountsById}
 					currentUserId={currentUserId}
 					findTypeLabel={findTypeLabel}
+					view={view}
 					onDelete={onDelete}
 				/>
 			);
@@ -784,30 +810,29 @@ function TransferPairJournalRow({
 export function TransactionTableWidget({
 	accountId,
 	filters = {},
+	view = 'goods',
 }: TransactionTableWidgetProps) {
 	const hasAccount = accountId !== undefined && accountId > 0;
-	const queryParams = useMemo(() => {
-		const params: {
-			accountId?: number;
-			limit: number;
-			offset: number;
-		} & Omit<ITransactionFilters, 'accountId'> = {
-			limit: 100,
-			offset: 0,
-			...filters,
-		};
+	const { data: accountsData, isLoading: accountsLoading } = useAccountsQuery();
+	const accountIds = useMemo(() => {
 		if (hasAccount) {
-			params.accountId = accountId;
+			return [accountId];
 		}
-		return params;
-	}, [accountId, filters, hasAccount]);
+		return (accountsData?.items ?? []).map((account) => account.id);
+	}, [hasAccount, accountId, accountsData?.items]);
 
-	const { data, isLoading } = useTransactionsQuery(queryParams);
+	const results = useQueries({
+		queries: accountIds.map((id) => ({
+			queryKey: ['transactions', { accountId: id, limit: 100, offset: 0, ...filters }],
+			queryFn: () =>
+				requestTransactionList({ accountId: id, limit: 100, offset: 0, ...filters }),
+		})),
+	});
+
 	const deleteTransaction = useTransactionDelete();
 	const deleteTransfer = useTransferDelete();
 	const { userData } = useStoreUserProfile();
 	const accountTypes = useEnumsTypeAccount();
-	const { data: accountsData } = useAccountsQuery();
 	const { data: categoriesData } = useTransactionCategoriesQuery(
 		{
 			accountId: hasAccount ? accountId : 0,
@@ -840,10 +865,20 @@ export function TransactionTableWidget({
 	const scopedAccountColor =
 		accountId !== undefined ? accountsById.get(accountId)?.color : undefined;
 
+	const transactions = useMemo(() => {
+		const merged: ITransaction[] = [];
+		for (const result of results) {
+			merged.push(...(result.data?.items ?? []));
+		}
+		return merged;
+	}, [results]);
+
 	const dayGroups = useMemo(
-		() => groupTransactionsByLocalDay(data?.items ?? [], !hasAccount),
-		[data?.items, hasAccount],
+		() => groupTransactionsByLocalDay(transactions, !hasAccount),
+		[transactions, hasAccount],
 	);
+
+	const isLoading = accountsLoading || results.some((result) => result.isLoading);
 
 	function askDelete(entry: JournalEntry) {
 		const transferId =
@@ -933,6 +968,7 @@ export function TransactionTableWidget({
 									showAccountLabel={!hasAccount}
 									currentUserId={userData?.id}
 									findTypeLabel={accountTypes.findLabelByCode}
+									view={view}
 									onDelete={() => askDelete(entry)}
 								/>
 							</Box>
