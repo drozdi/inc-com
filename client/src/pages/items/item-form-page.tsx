@@ -85,7 +85,7 @@ export function ItemFormPage() {
 					>
 						Сохранить
 					</Button>
-					<Button variant="default" onClick={() => navigate('/items')}>
+					<Button variant="default" onClick={() => navigate('/dictionaries/items')}>
 						Отмена
 					</Button>
 				</Group>

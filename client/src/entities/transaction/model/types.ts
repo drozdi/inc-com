@@ -51,7 +51,7 @@ export interface ITransaction {
 
 export interface ITransactionFilters {
 	accountId?: number;
-	type?: TransactionType;
+	type?: TransactionType | 'transfer';
 	category?: number;
 	dateFrom?: string;
 	dateTo?: string;

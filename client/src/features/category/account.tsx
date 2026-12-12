@@ -12,7 +12,7 @@ function Item({ account }: { account: IAccount }) {
 		<NavLink
 			bg={account.color ? alpha(account.color, 0.5) : ''}
 			component={Link}
-			to={`/categories/${account.id}`}
+			to={`/dictionaries/categories/${account.id}`}
 			leftSection={
 				<Avatar color="cyan" radius="xl">
 					<TbAccessPoint size={90} />

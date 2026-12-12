@@ -21,11 +21,9 @@ import { CategoriesAccountPage } from '@/pages/categories/categories-account-pag
 import { CategoriesPage } from '@/pages/categories/categories-page';
 
 import { BudgetPage } from '@/pages/budget/budget-page';
-import { FnsSettingsPage } from '@/pages/fns/fns-settings-page';
 import { ReportsPage } from '@/pages/reports/reports-page';
+import { SettingsPage } from '@/pages/settings/settings-page';
 import { ItemFormPage, ItemsListPage } from '@/pages/items';
-
-import { LkPage } from '@/pages/lk';
 
 import { MainPage } from '@/pages/main-page';
 
@@ -46,11 +44,33 @@ import {
 
 import { AuthLayout, MainLayout } from '@/layouts';
 
-import { Navigate, Outlet, useParams, useRoutes } from 'react-router-dom';
+import { Navigate, Outlet, useParams, useRoutes, useSearchParams } from 'react-router-dom';
 
 function LegacyAccountRedirect() {
 	const { id } = useParams();
 	return <Navigate to={`/accounts/${id}`} replace />;
+}
+
+function LegacyJournalAccountRedirect() {
+	const { id } = useParams();
+	return <Navigate to={`/journal?account=${id}`} replace />;
+}
+
+function LegacyJournalRedirect() {
+	const [params] = useSearchParams();
+	const next = new URLSearchParams(params);
+	const accountId = next.get('accountId');
+	if (accountId && !next.get('account')) {
+		next.set('account', accountId);
+	}
+	next.delete('accountId');
+	const query = next.toString();
+	return <Navigate to={query ? `/journal?${query}` : '/journal'} replace />;
+}
+
+function LegacyCategoryRedirect() {
+	const { id } = useParams();
+	return <Navigate to={`/dictionaries/categories/${id}`} replace />;
 }
 
 export function AppRouters() {
@@ -125,10 +145,12 @@ export function AppRouters() {
 
 				},
 
-				{ path: 'lk', element: <LkPage /> },
-				{ path: 'fns', element: <FnsSettingsPage /> },
+				{ path: 'lk', element: <Navigate to="/settings" replace /> },
+				{ path: 'fns', element: <Navigate to="/settings" replace /> },
+				{ path: 'settings', element: <SettingsPage /> },
 				{ path: 'budget', element: <BudgetPage /> },
 				{ path: 'reports', element: <ReportsPage /> },
+				{ path: 'journal', element: <TransactionsListPage /> },
 
 				{
 
@@ -152,7 +174,7 @@ export function AppRouters() {
 
 							children: [
 
-								{ path: '', element: <TransactionsListPage /> },
+								{ path: '', element: <LegacyJournalAccountRedirect /> },
 
 								{
 									path: 'new',
@@ -175,7 +197,7 @@ export function AppRouters() {
 					path: 'transactions',
 					element: <Outlet />,
 					children: [
-						{ path: '', element: <TransactionsListPage /> },
+						{ path: '', element: <LegacyJournalRedirect /> },
 						{ path: 'new', element: <TransactionCreatePage /> },
 						{ path: ':id/edit', element: <TransactionEditPage /> },
 					],
@@ -197,21 +219,26 @@ export function AppRouters() {
 				},
 
 				{
-
-					path: 'items',
-
+					path: 'dictionaries',
 					element: <Outlet />,
-
 					children: [
-
-						{ path: '', element: <ItemsListPage /> },
-
-						{ path: 'new', element: <ItemFormPage /> },
-
-						{ path: ':id', element: <ItemFormPage /> },
-
+						{ path: '', element: <Navigate to="/dictionaries/categories" replace /> },
+						{ path: 'categories', element: <CategoriesAccountPage /> },
+						{ path: 'categories/:id', element: <CategoriesPage /> },
+						{ path: 'items', element: <ItemsListPage /> },
+						{ path: 'items/new', element: <ItemFormPage /> },
+						{ path: 'items/:id', element: <ItemFormPage /> },
 					],
+				},
 
+				{
+					path: 'items',
+					element: <Outlet />,
+					children: [
+						{ path: '', element: <Navigate to="/dictionaries/items" replace /> },
+						{ path: 'new', element: <ItemFormPage /> },
+						{ path: ':id', element: <ItemFormPage /> },
+					],
 				},
 
 				{
@@ -230,9 +257,9 @@ export function AppRouters() {
 
 					children: [
 
-						{ path: '', element: <CategoriesAccountPage /> },
+						{ path: '', element: <Navigate to="/dictionaries/categories" replace /> },
 
-						{ path: ':id', element: <CategoriesPage /> },
+						{ path: ':id', element: <LegacyCategoryRedirect /> },
 
 					],
 

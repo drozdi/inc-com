@@ -15,7 +15,6 @@ import classes from '@/shared/ui/light-card.module.css';
 import { formatBalance } from '@/shared/utils/number-format';
 import {
 	ActionIcon,
-	Button,
 	Group,
 	Loader,
 	Menu,
@@ -23,8 +22,9 @@ import {
 	Text,
 	ThemeIcon,
 } from '@mantine/core';
+import { modals } from '@mantine/modals';
 import { useEffect, useState } from 'react';
-import { TbCircle, TbDots, TbPlus, TbReceipt } from 'react-icons/tb';
+import { TbCircle, TbDots, TbPlus, TbStar, TbStarFilled } from 'react-icons/tb';
 import { Link } from 'react-router-dom';
 
 const TYPE_ORDER = ['cash', 'debit', 'credit', 'saving', 'deposit', 'other'];
@@ -66,17 +66,15 @@ function AccountCard({
 			gap="sm"
 			px="sm"
 			py={10}
-			onClick={() => onMakeDefault(account)}
-			role="button"
-			tabIndex={0}
-			onKeyDown={(event) => {
-				if (event.key === 'Enter' || event.key === ' ') {
-					event.preventDefault();
-					onMakeDefault(account);
-				}
-			}}
 		>
-			<Group gap="sm" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
+			<Group
+				gap="sm"
+				wrap="nowrap"
+				style={{ flex: 1, minWidth: 0, color: 'inherit', textDecoration: 'none' }}
+				renderRoot={(props) => (
+					<Link {...props} to={`/journal?account=${account.id}`} />
+				)}
+			>
 				<ThemeIcon
 					size={36}
 					radius="xl"
@@ -92,25 +90,39 @@ function AccountCard({
 					<Text size="xs" c="dimmed" lineClamp={1}>
 						{typeLabel}
 					</Text>
-					<Text
-						className={`${classes['hint']} ${isDefault ? classes['hintVisible'] : ''}`}
-						size="xs"
-						c={isDefault ? 'blue' : 'dimmed'}
-					>
-						{isDefault ? 'По умолчанию' : 'Не по умолчанию'}
-					</Text>
+					{isDefault ? (
+						<Text size="xs" c="blue">
+							По умолчанию
+						</Text>
+					) : null}
 				</Stack>
 			</Group>
 			<Text fw={600} size="sm" style={{ flexShrink: 0 }}>
 				{formatBalance(account.balance)}
 				{account.currency ? ` ${account.currency}` : ''}
 			</Text>
+			<ActionIcon
+				variant={isDefault ? 'light' : 'subtle'}
+				color={isDefault ? 'yellow' : 'gray'}
+				aria-label={
+					isDefault
+						? `Счёт «${account.label}» выбран по умолчанию`
+						: `Сделать счёт «${account.label}» счётом по умолчанию`
+				}
+				onClick={(event) => {
+					event.preventDefault();
+					event.stopPropagation();
+					onMakeDefault(account);
+				}}
+			>
+				{isDefault ? <TbStarFilled /> : <TbStar />}
+			</ActionIcon>
 			<Menu withinPortal position="bottom-end" shadow="sm">
 				<Menu.Target>
 					<ActionIcon
 						variant="subtle"
 						color="gray"
-						aria-label="Действия со счётом"
+						aria-label={`Действия со счётом «${account.label}»`}
 						onClick={(event) => event.stopPropagation()}
 					>
 						<TbDots />
@@ -127,10 +139,10 @@ function AccountCard({
 					</Menu.Item>
 					<Menu.Item
 						component={Link}
-						to={`/accounts/${account.id}/transactions`}
+						to={`/journal?account=${account.id}`}
 						onClick={(event) => event.stopPropagation()}
 					>
-						Операции
+						Открыть журнал
 					</Menu.Item>
 					<Menu.Item
 						component={Link}
@@ -197,15 +209,28 @@ export function AccountListWidget() {
 		});
 	}
 
-	async function handleDelete(account: IAccount) {
-		await deleteMutation.mutateAsync(account.id);
-		if (defaultId === account.id) {
-			setDefaultId(undefined);
-			void userDataApi.upsert({
-				code: DEFAULT_ACCOUNT_CODE,
-				value: null,
-			});
-		}
+	function handleDelete(account: IAccount) {
+		modals.openConfirmModal({
+			title: `Удалить счёт «${account.label}»?`,
+			children: (
+				<Text size="sm">
+					Счёт с операциями удалить нельзя. Операции при этом не удаляются сами.
+				</Text>
+			),
+			labels: { confirm: 'Удалить', cancel: 'Отмена' },
+			confirmProps: { color: 'red' },
+			onConfirm: () => {
+				void deleteMutation.mutateAsync(account.id).then(() => {
+					if (defaultId === account.id) {
+						setDefaultId(undefined);
+						void userDataApi.upsert({
+							code: DEFAULT_ACCOUNT_CODE,
+							value: null,
+						});
+					}
+				});
+			},
+		});
 	}
 
 	if (isLoading) {
@@ -222,18 +247,6 @@ export function AccountListWidget() {
 
 	return (
 		<Stack gap="md" maw={720}>
-			<Group justify="space-between" align="center">
-				<Text size="sm" c="dimmed">
-					Клик по карточке выбирает счёт для чека
-				</Text>
-				<Button
-					component={Link}
-					to={transactionNewUrl('expense', defaultId)}
-					leftSection={<TbReceipt size={16} />}
-				>
-					Добавить чек
-				</Button>
-			</Group>
 			{TYPE_ORDER.map((type) => {
 				const rows = groups.get(type);
 				if (!rows?.length) {

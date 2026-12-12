@@ -99,7 +99,7 @@ export function ItemsListPage() {
 							w={280}
 						/>
 					</Group>
-					<Button component={Link} to="/items/new">
+					<Button component={Link} to="/dictionaries/items/new">
 						Создать товар
 					</Button>
 				</Group>
@@ -120,7 +120,7 @@ export function ItemsListPage() {
 						sortable
 						resizable
 						body={(item) => (
-							<Anchor component={Link} to={`/items/${item.id}`}>
+							<Anchor component={Link} to={`/dictionaries/items/${item.id}`}>
 								{item.name}
 							</Anchor>
 						)}

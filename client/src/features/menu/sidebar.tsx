@@ -1,17 +1,19 @@
 import { Box, Group, ThemeIcon, Tooltip } from '@mantine/core';
 import { transactionNewUrl, transferNewUrl } from '@/shared/lib/transaction-url';
+import { Button, Menu } from '@mantine/core';
 import { useCallback } from 'react';
 import {
+	TbBook,
+	TbChartPie,
+	TbHistory,
+	TbHome,
+	TbPlus,
+	TbReceipt,
+	TbSettings,
+	TbWallet,
 	TbArrowBigDownLines,
 	TbArrowBigUpLines,
 	TbArrowsExchange,
-	TbCategory,
-	TbChartPie,
-	TbHistory,
-	TbReceipt,
-	TbListDetails,
-	TbTable,
-	TbWallet,
 } from 'react-icons/tb';
 import { Link, useLocation, type Location } from 'react-router-dom';
 import classes from './sidebar.module.css';
@@ -26,68 +28,14 @@ interface NavItem {
 
 const navItems: NavItem[] = [
 	{
-		label: 'Счета',
-		icon: <TbTable />,
-		path: '/accounts',
-		isActive: (location) => {
-			if (location.pathname.includes('/transactions')) {
-				return false;
-			}
-			return (
-				location.pathname === '/accounts' ||
-				location.pathname.startsWith('/accounts/')
-			);
-		},
+		label: 'Обзор',
+		icon: <TbHome />,
+		path: '/',
 	},
 	{
-		label: 'Операции',
+		label: 'Журнал',
 		icon: <TbHistory />,
-		path: '/transactions',
-		isActive: (location) => {
-			if (
-				location.pathname === '/transactions/new' ||
-				/^\/transactions\/\d+\/edit$/.test(location.pathname)
-			) {
-				return false;
-			}
-			return (
-				location.pathname === '/transactions' ||
-				/\/accounts\/\d+\/transactions/.test(location.pathname)
-			);
-		},
-	},
-	{
-		label: 'Доход',
-		icon: <TbArrowBigUpLines />,
-		path: transactionNewUrl('income'),
-		isActive: (location) =>
-			location.pathname === '/transactions/new' &&
-			location.search.includes('type=income'),
-	},
-	{
-		label: 'Расход',
-		icon: <TbArrowBigDownLines />,
-		path: transactionNewUrl('expense'),
-		isActive: (location) =>
-			location.pathname === '/transactions/new' &&
-			location.search.includes('type=expense'),
-	},
-	{
-		label: 'Перевод',
-		icon: <TbArrowsExchange />,
-		path: transferNewUrl(),
-		isActive: (location) => location.pathname === '/transfers/new',
-	},
-	{
-		label: 'Товары',
-		icon: <TbListDetails />,
-		path: '/items',
-		matchPrefix: true,
-	},
-	{
-		label: 'Статьи',
-		icon: <TbCategory />,
-		path: '/categories',
+		path: '/journal',
 		matchPrefix: true,
 	},
 	{
@@ -101,11 +49,60 @@ const navItems: NavItem[] = [
 		path: '/reports',
 	},
 	{
-		label: 'ФНС',
-		icon: <TbReceipt />,
-		path: '/fns',
+		label: 'Справочники',
+		icon: <TbBook />,
+		path: '/dictionaries',
+		matchPrefix: true,
+	},
+	{
+		label: 'Настройки',
+		icon: <TbSettings />,
+		path: '/settings',
+		matchPrefix: true,
 	},
 ];
+
+export function AddMenu() {
+	return (
+		<Menu position="bottom-end" shadow="sm">
+			<Menu.Target>
+				<Button size="sm" leftSection={<TbPlus size={16} />}>
+					Добавить
+				</Button>
+			</Menu.Target>
+			<Menu.Dropdown>
+				<Menu.Item
+					component={Link}
+					to={transactionNewUrl('expense')}
+					leftSection={<TbArrowBigDownLines size={16} />}
+				>
+					Расход
+				</Menu.Item>
+				<Menu.Item
+					component={Link}
+					to={transactionNewUrl('income')}
+					leftSection={<TbArrowBigUpLines size={16} />}
+				>
+					Доход
+				</Menu.Item>
+				<Menu.Item
+					component={Link}
+					to={transferNewUrl()}
+					leftSection={<TbArrowsExchange size={16} />}
+				>
+					Перевод
+				</Menu.Item>
+				<Menu.Item
+					component={Link}
+					to={`${transactionNewUrl('expense')}&scan=1`}
+					leftSection={<TbReceipt size={16} />}
+				>
+					Сканировать чек
+				</Menu.Item>
+			</Menu.Dropdown>
+		</Menu>
+	);
+}
 
 function NavbarLink({
 	icon,

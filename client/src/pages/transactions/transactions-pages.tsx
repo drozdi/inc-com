@@ -26,7 +26,6 @@ import {
 	transferNewUrl,
 } from '@/shared/lib/transaction-url';
 import { TransactionTableWidget } from '@/widgets';
-import { InccomMonthTools } from './InccomMonthTools';
 import { Group, SegmentedControl, Select, Stack, Text } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
 import { useEffect, useMemo, useState } from 'react';
@@ -47,7 +46,9 @@ export function TransactionsListPage() {
 		[accounts, accountTypes.findLabelByCode],
 	);
 
-	const queryAccountId = parseAccountIdParam(searchParams.get('accountId'));
+	const queryAccountId = parseAccountIdParam(
+		searchParams.get('account') ?? searchParams.get('accountId'),
+	);
 	const selectedAccountId =
 		showAccountSelect && queryAccountId !== undefined
 			? String(queryAccountId)
@@ -55,10 +56,11 @@ export function TransactionsListPage() {
 
 	const onAccountFilterChange = (value: string | null) => {
 		const next = new URLSearchParams(searchParams);
+		next.delete('accountId');
 		if (value && Number(value) > 0) {
-			next.set('accountId', value);
+			next.set('account', value);
 		} else {
-			next.delete('accountId');
+			next.delete('account');
 		}
 		setSearchParams(next, { replace: true });
 	};
@@ -72,11 +74,11 @@ export function TransactionsListPage() {
 
 	const filters = useMemo(() => {
 		const result: {
-			type?: TransactionType;
+			type?: TransactionType | 'transfer';
 			dateFrom?: string;
 			dateTo?: string;
 		} = {};
-		if (typeFilter === 'income' || typeFilter === 'expense') {
+		if (typeFilter === 'income' || typeFilter === 'expense' || typeFilter === 'transfer') {
 			result.type = typeFilter;
 		}
 		if (dateFrom) {
@@ -111,9 +113,8 @@ export function TransactionsListPage() {
 
 	return (
 		<>
-			<Template.Title>Операции</Template.Title>
-			<Stack gap="md" maw={720}>
-				<InccomMonthTools accountId={accountId ?? 0} />
+			<Template.Title>Журнал</Template.Title>
+			<Stack gap="md" maw={960} mx="auto">
 				<Stack gap="md" hiddenFrom="sm">
 					{accountSelect}
 					<Select
@@ -123,6 +124,7 @@ export function TransactionsListPage() {
 						data={[
 							{ value: 'income', label: 'Доход' },
 							{ value: 'expense', label: 'Расход' },
+							{ value: 'transfer', label: 'Переводы' },
 						]}
 						value={typeFilter}
 						onChange={setTypeFilter}
@@ -149,6 +151,7 @@ export function TransactionsListPage() {
 						data={[
 							{ value: 'income', label: 'Доход' },
 							{ value: 'expense', label: 'Расход' },
+							{ value: 'transfer', label: 'Переводы' },
 						]}
 						value={typeFilter}
 						onChange={setTypeFilter}

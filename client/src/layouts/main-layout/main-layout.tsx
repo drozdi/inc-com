@@ -1,6 +1,6 @@
 import { InOutLink } from '@/features/auth/in-out-link';
 import { PersonalLink } from '@/features/lk/personal-link';
-import { MainMenu } from '@/features/menu/sidebar';
+import { AddMenu, MainMenu } from '@/features/menu/sidebar';
 import { useBreakpoint } from '@/shared/hooks';
 import { $setting } from '@/shared/setting';
 import { Title } from '@/shared/ui';
@@ -9,14 +9,13 @@ import {
 	AppShell,
 	Box,
 	Burger,
-	Button,
 	Container,
 	Divider,
 	Group,
 	ScrollArea,
 } from '@mantine/core';
 import { useEffect, useMemo } from 'react';
-import { TbArrowBarLeft, TbArrowBarRight } from 'react-icons/tb';
+import { TbArrowBarLeft, TbArrowBarRight, TbArrowLeft } from 'react-icons/tb';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ThemeBtn } from './components/theme-btn';
 import { Template } from './store';
@@ -32,7 +31,7 @@ export function MainLayout() {
 		$setting.useDisclosure('layout.mobile', false);
 	const [desktopOpened, { toggle: toggleDesktop }] = $setting.useDisclosure(
 		'layout.desktop',
-		false,
+		true,
 	);
 
 	useEffect(() => {
@@ -71,6 +70,15 @@ export function MainLayout() {
 							{desktopOpened ? <TbArrowBarLeft /> : <TbArrowBarRight />}
 						</ActionIcon>
 						<Divider orientation="vertical" style={{ flexShrink: 0 }} />
+						{back ? (
+							<ActionIcon
+								variant="subtle"
+								aria-label="Назад"
+								onClick={() => navigate(-1)}
+							>
+								<TbArrowLeft />
+							</ActionIcon>
+						) : null}
 						<Title
 							order={1}
 							size="h3"
@@ -88,6 +96,7 @@ export function MainLayout() {
 						<Template.Slot name="header" />
 					</Group>
 					<Group wrap="nowrap" gap="xs" style={{ flexShrink: 0 }}>
+						<AddMenu />
 						<PersonalLink />
 						<InOutLink />
 						<ThemeBtn />
@@ -140,16 +149,7 @@ export function MainLayout() {
 					<Box style={{ justifySelf: 'center', minWidth: 0 }}>
 						<Template.Slot name="footer-center" />
 					</Box>
-					<Box style={{ justifySelf: 'end' }}>
-						<Button
-							color="dark"
-							size="sm"
-							disabled={!back}
-							onClick={() => navigate(-1)}
-						>
-							Назад
-						</Button>
-					</Box>
+					<Box style={{ justifySelf: 'end' }} />
 				</Box>
 			</AppShell.Footer>
 		</AppShell>
