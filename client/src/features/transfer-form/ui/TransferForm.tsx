@@ -31,6 +31,7 @@ import {
 	TextInput,
 } from '@mantine/core';
 import { DateTimePicker } from '@mantine/dates';
+import dayjs from 'dayjs';
 import { isNotEmpty, useForm } from '@mantine/form';
 import { useEffect, useMemo } from 'react';
 
@@ -434,6 +435,10 @@ export function TransferForm({
 			<DateTimePicker
 				label="Дата"
 				{...form.getInputProps('date')}
+				onChange={(value) => {
+					const parsed = value ? dayjs(value) : null;
+					form.setFieldValue('date', parsed?.isValid() ? parsed.toDate() : null);
+				}}
 				required
 				w="100%"
 			/>

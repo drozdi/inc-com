@@ -28,6 +28,7 @@ import {
 import { TransactionTableWidget } from '@/widgets';
 import { Group, SegmentedControl, Select, Stack, Text } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
+import dayjs from 'dayjs';
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
@@ -133,13 +134,17 @@ export function TransactionsListPage() {
 						label="С"
 						clearable
 						value={dateFrom}
-						onChange={(value) => setDateFrom(value as Date | null)}
+						onChange={(value) =>
+							setDateFrom(value && dayjs(value).isValid() ? dayjs(value).toDate() : null)
+						}
 					/>
 					<DatePickerInput
 						label="По"
 						clearable
 						value={dateTo}
-						onChange={(value) => setDateTo(value as Date | null)}
+						onChange={(value) =>
+							setDateTo(value && dayjs(value).isValid() ? dayjs(value).toDate() : null)
+						}
 					/>
 				</Stack>
 				<Group wrap="wrap" align="flex-end" visibleFrom="sm">
@@ -161,14 +166,18 @@ export function TransactionsListPage() {
 						label="С"
 						clearable
 						value={dateFrom}
-						onChange={(value) => setDateFrom(value as Date | null)}
+						onChange={(value) =>
+							setDateFrom(value && dayjs(value).isValid() ? dayjs(value).toDate() : null)
+						}
 						w={160}
 					/>
 					<DatePickerInput
 						label="По"
 						clearable
 						value={dateTo}
-						onChange={(value) => setDateTo(value as Date | null)}
+						onChange={(value) =>
+							setDateTo(value && dayjs(value).isValid() ? dayjs(value).toDate() : null)
+						}
 						w={160}
 					/>
 				</Group>

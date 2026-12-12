@@ -497,7 +497,7 @@ function TransactionAmountCell({
 							{opened ? ' · свернуть' : ''}
 						</Text>
 					</UnstyledButton>
-					<Collapse in={opened}>
+					<Collapse expanded={opened}>
 						<Stack gap={2} align="stretch">
 							{transaction.items.map((item, index) => (
 								<Text

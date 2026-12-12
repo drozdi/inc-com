@@ -268,7 +268,7 @@ function CategoryRow({
 	return (
 		<Stack gap="xs">
 			<Box
-				className={`${classes.row} ${isDragging ? classes.rowDragging : ''} ${isDropTarget && canAcceptDrop ? classes.rowDropTarget : ''}`}
+				className={`${classes['row']} ${isDragging ? classes['rowDragging'] : ''} ${isDropTarget && canAcceptDrop ? classes['rowDropTarget'] : ''}`}
 				draggable={!isEdit && !isMoving}
 				onDragStart={handleDragStart}
 				onDragEnd={handleDragEnd}
@@ -309,7 +309,7 @@ function CategoryRow({
 						<Group justify="space-between" wrap="nowrap">
 							<Group gap={6} wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
 								<Tooltip label="Перетащите в другую категорию">
-									<Box className={classes.dragHandle} aria-hidden>
+									<Box className={classes['dragHandle']} aria-hidden>
 										<TbGripVertical size={16} />
 									</Box>
 								</Tooltip>
@@ -413,7 +413,7 @@ function RootDropZone() {
 
 	return (
 		<Box
-			className={`${classes.rootDropZone} ${isActive ? classes.rootDropZoneActive : ''}`}
+			className={`${classes['rootDropZone']} ${isActive ? classes['rootDropZoneActive'] : ''}`}
 			onDragOver={handleDragOver}
 			onDragLeave={handleDragLeave}
 			onDrop={handleDrop}

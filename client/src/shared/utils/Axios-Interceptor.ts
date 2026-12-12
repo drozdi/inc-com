@@ -3,6 +3,7 @@ import axios, {
 	type AxiosInstance,
 	type AxiosRequestConfig,
 	type AxiosResponse,
+	type InternalAxiosRequestConfig,
 } from "axios";
 
 import { } from 'react-router-dom';
@@ -26,8 +27,8 @@ interface IAxiosInterceptorDefault {
 interface IAxiosInterceptorConfig
 	extends IAxiosInterceptorDefault, AxiosRequestConfig {
 	handleRequest?: (
-		config: AxiosRequestConfig,
-	) => AxiosRequestConfig | Promise<AxiosRequestConfig>;
+		config: InternalAxiosRequestConfig,
+	) => InternalAxiosRequestConfig | Promise<InternalAxiosRequestConfig>;
 	handleResponse?: (error: AxiosError) => any;
 }
 
@@ -115,7 +116,7 @@ export class AxiosInterceptor implements IAxiosInterceptor {
 		if (accessTokenKey) {
 			this.accessTokenKey = accessTokenKey;
 			this.axiosInstance.interceptors.request.use(
-				(config: AxiosRequestConfig) => {
+				(config: InternalAxiosRequestConfig) => {
 					const accessToken = this.getAccessToken();
 					if (accessToken) {
 						config.headers.Authorization = `Bearer ${accessToken}`;
@@ -131,7 +132,7 @@ export class AxiosInterceptor implements IAxiosInterceptor {
 			this.axiosInstance.interceptors.response.use(
 				(response: AxiosResponse) => response,
 				async (error: AxiosError<{ detail: string }>) => {
-					const originalRequest = error.config as AxiosRequestConfig & {
+					const originalRequest = error.config as InternalAxiosRequestConfig & {
 						_retry?: boolean;
 					};
 					if (

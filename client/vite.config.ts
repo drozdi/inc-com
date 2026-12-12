@@ -8,16 +8,16 @@ import tsconfigPaths from 'vite-tsconfig-paths';
 export default defineConfig({
 	resolve: {
 		alias: {
-			'#test': path.resolve(__dirname, './test'),
-			'#dev': path.resolve(__dirname, './dev'),
-			'@/app': path.resolve(__dirname, './src/app'),
-			'@/pages': path.resolve(__dirname, './src/pages'),
-			'@/layouts': path.resolve(__dirname, './src/layouts'),
-			'@/widgets': path.resolve(__dirname, './src/widgets'),
-			'@/features': path.resolve(__dirname, './src/features'),
-			'@/entities': path.resolve(__dirname, './src/entities'),
-			'@/shared': path.resolve(__dirname, './src/shared'),
-			'@': path.resolve(__dirname, './src'),
+			'#test': path.resolve(import.meta.dirname, './test'),
+			'#dev': path.resolve(import.meta.dirname, './dev'),
+			'@/app': path.resolve(import.meta.dirname, './src/app'),
+			'@/pages': path.resolve(import.meta.dirname, './src/pages'),
+			'@/layouts': path.resolve(import.meta.dirname, './src/layouts'),
+			'@/widgets': path.resolve(import.meta.dirname, './src/widgets'),
+			'@/features': path.resolve(import.meta.dirname, './src/features'),
+			'@/entities': path.resolve(import.meta.dirname, './src/entities'),
+			'@/shared': path.resolve(import.meta.dirname, './src/shared'),
+			'@': path.resolve(import.meta.dirname, './src'),
 		},
 	},
 	plugins: [
@@ -43,6 +43,7 @@ export default defineConfig({
 		},
 	},
 	build: {
+		cssMinify: 'esbuild',
 		outDir: 'public',
 		assetsDir: 'assets',
 		manifest: true,

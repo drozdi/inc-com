@@ -94,7 +94,7 @@ export function FnsSettingsPage() {
 						label="Телефон"
 						placeholder="+7XXXXXXXXXX"
 						value={form.values.phone}
-						error={form.errors.phone}
+						error={form.errors['phone']}
 						onChange={(event) => form.setFieldValue('phone', event.currentTarget.value)}
 					/>
 					<Group>

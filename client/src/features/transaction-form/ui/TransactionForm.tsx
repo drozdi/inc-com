@@ -49,6 +49,7 @@ import {
 	TextInput,
 } from '@mantine/core';
 import { DateTimePicker } from '@mantine/dates';
+import dayjs from 'dayjs';
 import { isNotEmpty, useForm } from '@mantine/form';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -538,6 +539,13 @@ export function TransactionForm({
 			<DateTimePicker
 				label="Дата"
 				{...form.getInputProps('date')}
+				onChange={(value) => {
+					const parsed = value ? dayjs(value) : null;
+					form.setFieldValue(
+						'date',
+						parsed?.isValid() ? parsed.toDate() : null,
+					);
+				}}
 				required
 				w="100%"
 			/>
@@ -563,7 +571,7 @@ export function TransactionForm({
 				{receiptOpen ? 'Чек ▾' : 'Чек ▸'}
 				{hasReceipt ? ' · позиции загружены' : ''}
 			</Button>
-			<Collapse in={receiptOpen}>
+			<Collapse expanded={receiptOpen}>
 				<Stack gap="xs">
 					<Group gap="xs">
 						<Button type="button" size="sm" variant="light" onClick={() => setQrOpened(true)}>
@@ -636,7 +644,7 @@ export function TransactionForm({
 							>
 								{itemsOpen ? 'Состав покупки ▾' : 'Состав покупки ▸'}
 							</Button>
-							<Collapse in={itemsOpen || form.values.items.length > 0}>
+							<Collapse expanded={itemsOpen || form.values.items.length > 0}>
 								<TransactionItemsEditor
 									items={form.values.items}
 									categories={categoryOptions}
