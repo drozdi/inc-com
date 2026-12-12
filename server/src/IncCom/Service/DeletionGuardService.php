@@ -6,6 +6,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use IncCom\Entity\Account;
 use IncCom\Entity\Category;
 use IncCom\Entity\Product;
+use IncCom\Entity\ProductTag;
 use IncCom\Entity\Tag;
 use IncCom\Entity\Transaction;
 use IncCom\Entity\TransactionItem;
@@ -78,20 +79,30 @@ class DeletionGuardService
 
     private function countProductsForTag(Tag $tag): int
     {
-        unset($tag);
-
-        return 0;
+        return (int) $this->em->createQueryBuilder()
+            ->select('COUNT(DISTINCT pt.product)')
+            ->from(ProductTag::class, 'pt')
+            ->where('pt.tag = :tag')
+            ->setParameter('tag', $tag)
+            ->getQuery()
+            ->getSingleScalarResult();
     }
 
     private function hasChildTagsWithProducts(Tag $tag): bool
     {
-        $tagId = $tag->getId();
-        if ($tagId === null) {
+        if ($tag->getId() === null) {
             return false;
         }
 
-        unset($tag, $tagId);
+        $count = (int) $this->em->createQueryBuilder()
+            ->select('COUNT(DISTINCT pt.product)')
+            ->from(ProductTag::class, 'pt')
+            ->innerJoin('pt.tag', 'child')
+            ->where('child.parent = :tag')
+            ->setParameter('tag', $tag)
+            ->getQuery()
+            ->getSingleScalarResult();
 
-        return false;
+        return $count > 0;
     }
 }

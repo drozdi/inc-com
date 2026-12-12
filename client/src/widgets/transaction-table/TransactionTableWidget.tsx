@@ -22,6 +22,7 @@ import {
 	Anchor,
 	Badge,
 	Box,
+	Button,
 	Center,
 	Collapse,
 	Group,
@@ -37,6 +38,7 @@ import { useQueries } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { TbTrash } from 'react-icons/tb';
 import { Link } from 'react-router-dom';
+import { transactionNewUrl } from '@/shared/lib/transaction-url';
 
 interface TransactionTableWidgetProps {
 	accountId?: number;
@@ -935,7 +937,14 @@ export function TransactionTableWidget({
 	}
 
 	if (dayGroups.length === 0) {
-		return <Text c="dimmed">Транзакций нет</Text>;
+		return (
+			<Stack align="center" gap="sm" p="xl">
+				<Text>В этом периоде операций нет</Text>
+				<Button component={Link} to={transactionNewUrl('expense')}>
+					Добавить расход
+				</Button>
+			</Stack>
+		);
 	}
 
 	return (

@@ -122,7 +122,7 @@ export function AccountForm({ id }: AccountFormProps) {
 			{isEdit ? (
 				<TextInput
 					label="Баланс"
-					description="Стартовый капитал задаётся при создании; далее меняется через транзакции"
+					description="Стартовый капитал задаётся при создании; далее меняется через операции"
 					readOnly
 					value={formatBalance(form.values.balance)}
 				/>

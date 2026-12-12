@@ -119,7 +119,7 @@ export function TransactionForm({
 	const [receiptJson, setReceiptJson] = useState<Record<string, unknown> | null>(null);
 	const [receiptOpened, setReceiptOpened] = useState(false);
 	const [receiptOpen, setReceiptOpen] = useState(searchParams.get('scan') === '1');
-	const [itemsOpen, setItemsOpen] = useState(false);
+	const [itemsOpen, setItemsOpen] = useState<boolean | null>(null);
 	const isExpense = type === 'expense';
 
 	const form = useForm<TransactionFormValues>({
@@ -492,7 +492,7 @@ export function TransactionForm({
 			);
 			onSuccess?.(result);
 		} catch (e: unknown) {
-			const error = getErrorMessage(e, 'Не удалось сохранить транзакцию');
+			const error = getErrorMessage(e, 'Не удалось сохранить операцию');
 			notification.error('Ошибка', error);
 		}
 	}
@@ -671,12 +671,19 @@ export function TransactionForm({
 								type="button"
 								variant="subtle"
 								size="compact-sm"
-								onClick={() => setItemsOpen((open) => !open)}
+								onClick={() =>
+									setItemsOpen(!(itemsOpen ?? form.values.items.length > 0))
+								}
 								px={0}
 							>
-								{itemsOpen ? 'Состав покупки ▾' : 'Состав покупки ▸'}
+								{(itemsOpen ?? form.values.items.length > 0)
+									? 'Состав покупки ▾'
+									: 'Состав покупки ▸'}
+								{form.values.items.length > 0
+									? ` · ${form.values.items.length}`
+									: ''}
 							</Button>
-							<Collapse expanded={itemsOpen || form.values.items.length > 0}>
+							<Collapse expanded={itemsOpen ?? form.values.items.length > 0}>
 								<TransactionItemsEditor
 									items={form.values.items}
 									categories={categoryOptions}

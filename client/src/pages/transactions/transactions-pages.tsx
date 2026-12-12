@@ -72,9 +72,10 @@ export function TransactionsListPage() {
 
 	const [view, setView] = useState<'goods' | 'categories'>('goods');
 	const typeFilter = searchParams.get('type');
-	const preset = searchParams.get('preset') ?? 'all';
 	const dateFrom = searchParams.get('from');
 	const dateTo = searchParams.get('to');
+	const preset =
+		searchParams.get('preset') ?? (dateFrom || dateTo ? 'custom' : 'all');
 
 	const setJournalParams = (patch: Record<string, string | null>) => {
 		const next = new URLSearchParams(searchParams);
