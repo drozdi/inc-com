@@ -156,7 +156,7 @@ function AccountCard({
 						to={transactionNewUrl('expense', account.id)}
 						onClick={(event) => event.stopPropagation()}
 					>
-						Добавить чек
+						Расход
 					</Menu.Item>
 					<Menu.Item
 						component={Link}

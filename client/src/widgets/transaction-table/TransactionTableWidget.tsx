@@ -94,9 +94,9 @@ function operationKindLabel(type: ITransaction['type']): string {
 
 function getTransactionEditPath(transaction: ITransaction): string {
 	if (transaction.transferId) {
-		return `/transfers/${transaction.transferId}/edit`;
+		return `/transfer/${transaction.transferId}/edit`;
 	}
-	return `/transactions/${transaction.id}/edit`;
+	return `/operation/${transaction.id}/edit`;
 }
 
 function normalizeCurrency(value: string | null | undefined): string | null {
@@ -764,7 +764,7 @@ function TransferPairJournalRow({
 	const comment = pairComment(outgoing, incoming);
 	const transferId = outgoing.transferId ?? incoming.transferId;
 	const editPath = transferId
-		? `/transfers/${transferId}/edit`
+		? `/transfer/${transferId}/edit`
 		: getTransactionEditPath(outgoing);
 
 	return (
@@ -821,11 +821,25 @@ export function TransactionTableWidget({
 		return (accountsData?.items ?? []).map((account) => account.id);
 	}, [hasAccount, accountId, accountsData?.items]);
 
+	const requestFilters = useMemo(() => {
+		if (filters.type !== 'transfer') {
+			return filters;
+		}
+		const next = { ...filters };
+		delete next.type;
+		return next;
+	}, [filters]);
+
 	const results = useQueries({
 		queries: accountIds.map((id) => ({
-			queryKey: ['transactions', { accountId: id, limit: 100, offset: 0, ...filters }],
+			queryKey: ['transactions', { accountId: id, limit: 100, offset: 0, ...requestFilters }],
 			queryFn: () =>
-				requestTransactionList({ accountId: id, limit: 100, offset: 0, ...filters }),
+				requestTransactionList({
+					accountId: id,
+					limit: 100,
+					offset: 0,
+					...requestFilters,
+				}),
 		})),
 	});
 
@@ -870,8 +884,11 @@ export function TransactionTableWidget({
 		for (const result of results) {
 			merged.push(...(result.data?.items ?? []));
 		}
-		return merged;
-	}, [results]);
+		if (filters.type !== 'transfer') {
+			return merged;
+		}
+		return merged.filter((item) => item.transferId != null);
+	}, [results, filters.type]);
 
 	const dayGroups = useMemo(
 		() => groupTransactionsByLocalDay(transactions, !hasAccount),

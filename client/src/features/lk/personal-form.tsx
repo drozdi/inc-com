@@ -19,7 +19,7 @@ type PasswordFormValues = {
 	confirm_password: string;
 };
 
-export function PersonalForm() {
+export function PersonalForm({ part = 'all' }: { part?: 'all' | 'profile' | 'password' }) {
 	const storeUserProfile = useStoreUserProfile();
 	const { isLoading, userData } = storeUserProfile;
 	const navigate = useNavigate();
@@ -99,7 +99,7 @@ export function PersonalForm() {
 	return (
 		<Loading active={isLoading} keepMounted>
 			<Stack gap="xl">
-				<Stack
+				{part === 'password' ? null : <Stack
 					component="form"
 					gap="md"
 					onSubmit={(event) => {
@@ -154,9 +154,9 @@ export function PersonalForm() {
 							</Button>
 						</Group>
 					</Template.Footer>
-				</Stack>
+				</Stack>}
 
-				<Stack
+				{part === 'profile' ? null : <Stack
 					component="form"
 					gap="md"
 					onSubmit={(event) => {
@@ -193,7 +193,7 @@ export function PersonalForm() {
 							Изменить пароль
 						</Button>
 					</Group>
-				</Stack>
+				</Stack>}
 			</Stack>
 		</Loading>
 	);

@@ -21,9 +21,11 @@ import {
 } from '@/shared/lib/format-account-select-label';
 import {
 	parseAccountIdParam,
+	parseOperationKind,
 	parseTransactionType,
 	transactionNewUrl,
 	transferNewUrl,
+	type OperationDraft,
 } from '@/shared/lib/transaction-url';
 import { TransactionTableWidget } from '@/widgets';
 import { Group, SegmentedControl, Select, Stack, Text } from '@mantine/core';
@@ -68,10 +70,48 @@ export function TransactionsListPage() {
 
 	const accountId = routeAccountId ?? queryAccountId;
 
-	const [typeFilter, setTypeFilter] = useState<string | null>(null);
 	const [view, setView] = useState<'goods' | 'categories'>('goods');
-	const [dateFrom, setDateFrom] = useState<Date | null>(null);
-	const [dateTo, setDateTo] = useState<Date | null>(null);
+	const typeFilter = searchParams.get('type');
+	const preset = searchParams.get('preset') ?? 'all';
+	const dateFrom = searchParams.get('from');
+	const dateTo = searchParams.get('to');
+
+	const setJournalParams = (patch: Record<string, string | null>) => {
+		const next = new URLSearchParams(searchParams);
+		for (const [key, value] of Object.entries(patch)) {
+			if (value) {
+				next.set(key, value);
+			} else {
+				next.delete(key);
+			}
+		}
+		setSearchParams(next, { replace: true });
+	};
+
+	const applyPreset = (value: string) => {
+		const now = dayjs();
+		let from: string | null = null;
+		let to: string | null = null;
+		if (value === 'month') {
+			from = now.startOf('month').format('YYYY-MM-DD');
+			to = now.endOf('month').format('YYYY-MM-DD');
+		} else if (value === 'prev') {
+			const previous = now.subtract(1, 'month');
+			from = previous.startOf('month').format('YYYY-MM-DD');
+			to = previous.endOf('month').format('YYYY-MM-DD');
+		} else if (value === '3m') {
+			from = now.subtract(2, 'month').startOf('month').format('YYYY-MM-DD');
+			to = now.endOf('month').format('YYYY-MM-DD');
+		} else if (value === 'year') {
+			from = now.startOf('year').format('YYYY-MM-DD');
+			to = now.endOf('year').format('YYYY-MM-DD');
+		}
+		setJournalParams({
+			preset: value === 'all' ? null : value,
+			from,
+			to,
+		});
+	};
 
 	const filters = useMemo(() => {
 		const result: {
@@ -83,10 +123,10 @@ export function TransactionsListPage() {
 			result.type = typeFilter;
 		}
 		if (dateFrom) {
-			result.dateFrom = dateFrom.toISOString();
+			result.dateFrom = dayjs(dateFrom).startOf('day').toISOString();
 		}
 		if (dateTo) {
-			result.dateTo = dateTo.toISOString();
+			result.dateTo = dayjs(dateTo).endOf('day').toISOString();
 		}
 		return result;
 	}, [typeFilter, dateFrom, dateTo]);
@@ -116,71 +156,51 @@ export function TransactionsListPage() {
 		<>
 			<Template.Title>Журнал</Template.Title>
 			<Stack gap="md" maw={960} mx="auto">
-				<Stack gap="md" hiddenFrom="sm">
+				<Stack gap="sm">
 					{accountSelect}
-					<Select
-						label="Тип"
-						placeholder="Все"
-						clearable
+					<SegmentedControl
+						value={typeFilter ?? 'all'}
+						onChange={(value) =>
+							setJournalParams({ type: value === 'all' ? null : value })
+						}
 						data={[
-							{ value: 'income', label: 'Доход' },
-							{ value: 'expense', label: 'Расход' },
+							{ value: 'all', label: 'Все' },
+							{ value: 'expense', label: 'Расходы' },
+							{ value: 'income', label: 'Доходы' },
 							{ value: 'transfer', label: 'Переводы' },
 						]}
-						value={typeFilter}
-						onChange={setTypeFilter}
 					/>
-					<DatePickerInput
-						label="С"
-						clearable
-						value={dateFrom}
-						onChange={(value) =>
-							setDateFrom(value && dayjs(value).isValid() ? dayjs(value).toDate() : null)
-						}
+					<SegmentedControl
+						value={preset}
+						onChange={applyPreset}
+						data={[
+							{ value: 'all', label: 'Всё время' },
+							{ value: 'month', label: 'Этот месяц' },
+							{ value: 'prev', label: 'Прошлый' },
+							{ value: '3m', label: '3 месяца' },
+							{ value: 'year', label: 'Год' },
+							{ value: 'custom', label: 'Свой период' },
+						]}
 					/>
-					<DatePickerInput
-						label="По"
-						clearable
-						value={dateTo}
-						onChange={(value) =>
-							setDateTo(value && dayjs(value).isValid() ? dayjs(value).toDate() : null)
-						}
-					/>
+					{preset === 'custom' ? (
+						<Group>
+							<DatePickerInput
+								label="С"
+								clearable
+								value={dateFrom}
+								onChange={(value) => setJournalParams({ from: value })}
+								w={160}
+							/>
+							<DatePickerInput
+								label="По"
+								clearable
+								value={dateTo}
+								onChange={(value) => setJournalParams({ to: value })}
+								w={160}
+							/>
+						</Group>
+					) : null}
 				</Stack>
-				<Group wrap="wrap" align="flex-end" visibleFrom="sm">
-					{accountSelect}
-					<Select
-						label="Тип"
-						placeholder="Все"
-						clearable
-						data={[
-							{ value: 'income', label: 'Доход' },
-							{ value: 'expense', label: 'Расход' },
-							{ value: 'transfer', label: 'Переводы' },
-						]}
-						value={typeFilter}
-						onChange={setTypeFilter}
-						w={160}
-					/>
-					<DatePickerInput
-						label="С"
-						clearable
-						value={dateFrom}
-						onChange={(value) =>
-							setDateFrom(value && dayjs(value).isValid() ? dayjs(value).toDate() : null)
-						}
-						w={160}
-					/>
-					<DatePickerInput
-						label="По"
-						clearable
-						value={dateTo}
-						onChange={(value) =>
-							setDateTo(value && dayjs(value).isValid() ? dayjs(value).toDate() : null)
-						}
-						w={160}
-					/>
-				</Group>
 				<SegmentedControl
 					value={view}
 					onChange={(value) => setView(value as 'goods' | 'categories')}
@@ -196,11 +216,13 @@ export function TransactionsListPage() {
 }
 
 export function TransactionCreatePage() {
-	const [searchParams] = useSearchParams();
+	const [searchParams, setSearchParams] = useSearchParams();
 	const navigate = useNavigate();
-	const type = parseTransactionType(searchParams.get('type'));
-	const urlAccountId = parseAccountIdParam(searchParams.get('accountId'));
-	const isIncome = type === 'income';
+	const kind = parseOperationKind(searchParams.get('type'));
+	const urlAccountId = parseAccountIdParam(
+		searchParams.get('account') ?? searchParams.get('accountId'),
+	);
+	const [draft, setDraft] = useState<OperationDraft | null>(null);
 	const accountsQuery = useAccountsQuery(ACCOUNTS_LIST_PARAMS);
 	const [storedAccountId, setStoredAccountId] = useState<number | undefined>();
 	const [storedSettled, setStoredSettled] = useState(urlAccountId !== undefined);
@@ -247,20 +269,55 @@ export function TransactionCreatePage() {
 	);
 	const formReady = urlAccountId !== undefined || (storedSettled && accountsReady);
 
+	const seedAccountId = draft?.accountId ? Number(draft.accountId) : defaultAccountId;
+
+	function switchKind(next: string) {
+		const params = new URLSearchParams(searchParams);
+		params.set('type', next);
+		if (draft?.accountId) {
+			params.set('account', draft.accountId);
+		}
+		setSearchParams(params);
+	}
+
 	return (
 		<>
-			<Template.Title>{isIncome ? 'Новый доход' : 'Новый расход'}</Template.Title>
-			{formReady ? (
-				<TransactionForm
-					type={type}
-					defaultAccountId={defaultAccountId}
-					onSuccess={(transaction) =>
-						navigate(`/accounts/${transaction.accountId}/transactions`)
-					}
+			<Template.Title>Новая операция</Template.Title>
+			<Stack gap="md" maw={640}>
+				<SegmentedControl
+					value={kind}
+					onChange={switchKind}
+					data={[
+						{ value: 'expense', label: 'Расход' },
+						{ value: 'income', label: 'Доход' },
+						{ value: 'transfer', label: 'Перевод' },
+					]}
 				/>
-			) : (
-				<Text c="dimmed">Загрузка…</Text>
-			)}
+				{kind === 'transfer' ? (
+					<TransferForm
+						key="transfer"
+						defaultFromAccountId={seedAccountId}
+						seed={draft}
+						onDraft={setDraft}
+						onSuccess={(transfer) =>
+							navigate(`/journal?account=${transfer.fromAccountId}`)
+						}
+					/>
+				) : formReady ? (
+					<TransactionForm
+						key={kind}
+						type={kind === 'income' ? 'income' : 'expense'}
+						defaultAccountId={seedAccountId}
+						seed={draft}
+						onDraft={setDraft}
+						onSuccess={(transaction) =>
+							navigate(`/journal?account=${transaction.accountId}`)
+						}
+					/>
+				) : (
+					<Text c="dimmed">Загрузка…</Text>
+				)}
+			</Stack>
 		</>
 	);
 }
@@ -286,11 +343,11 @@ export function TransactionEditPage() {
 
 	return (
 		<>
-			<Template.Title>Редактирование транзакции</Template.Title>
+			<Template.Title>Операция</Template.Title>
 			<TransactionForm
 				id={transactionId}
 				onSuccess={(transaction) =>
-					navigate(`/accounts/${transaction.accountId}/transactions`)
+					navigate(`/journal?account=${transaction.accountId}`)
 				}
 			/>
 		</>
@@ -307,11 +364,11 @@ export function TransferCreatePage() {
 
 	return (
 		<>
-			<Template.Title>Новый перевод</Template.Title>
+			<Template.Title>Новая операция</Template.Title>
 			<TransferForm
 				defaultFromAccountId={defaultFromAccountId}
 				onSuccess={(transfer) =>
-					navigate(`/accounts/${transfer.fromAccountId}/transactions`)
+					navigate(`/journal?account=${transfer.fromAccountId}`)
 				}
 			/>
 		</>
@@ -332,11 +389,11 @@ export function TransferEditPage() {
 
 	return (
 		<>
-			<Template.Title>Редактирование перевода</Template.Title>
+			<Template.Title>Перевод</Template.Title>
 			<TransferForm
 				id={transferId}
 				onSuccess={(transfer) =>
-					navigate(`/accounts/${transfer.fromAccountId}/transactions`)
+					navigate(`/journal?account=${transfer.fromAccountId}`)
 				}
 			/>
 		</>

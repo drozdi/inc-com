@@ -6,8 +6,6 @@ import {
 
 	AccountDetailPage,
 
-	AccountsListPage,
-
 } from '@/pages/accounts';
 
 import { SignInPage } from '@/pages/auth/sign-in-page';
@@ -36,7 +34,6 @@ import {
 
 	TransactionsListPage,
 
-	TransferCreatePage,
 	LegacyTransferCreateRedirect,
 	TransferEditPage,
 
@@ -44,7 +41,7 @@ import {
 
 import { AuthLayout, MainLayout } from '@/layouts';
 
-import { Navigate, Outlet, useParams, useRoutes, useSearchParams } from 'react-router-dom';
+import { Navigate, Outlet, useLocation, useParams, useRoutes, useSearchParams } from 'react-router-dom';
 
 function LegacyAccountRedirect() {
 	const { id } = useParams();
@@ -71,6 +68,33 @@ function LegacyJournalRedirect() {
 function LegacyCategoryRedirect() {
 	const { id } = useParams();
 	return <Navigate to={`/dictionaries/categories/${id}`} replace />;
+}
+
+function LegacyOperationNewRedirect() {
+	const location = useLocation();
+	const [params] = useSearchParams();
+	const next = new URLSearchParams(params);
+	const accountId = next.get('accountId') ?? next.get('fromAccountId');
+	if (accountId && !next.get('account')) {
+		next.set('account', accountId);
+	}
+	next.delete('accountId');
+	next.delete('fromAccountId');
+	if (location.pathname.includes('transfer')) {
+		next.set('type', 'transfer');
+	}
+	const query = next.toString();
+	return <Navigate to={query ? `/operation/new?${query}` : '/operation/new'} replace />;
+}
+
+function LegacyOperationEditRedirect() {
+	const { id } = useParams();
+	return <Navigate to={`/operation/${id}/edit`} replace />;
+}
+
+function LegacyTransferEditRedirect() {
+	const { id } = useParams();
+	return <Navigate to={`/transfer/${id}/edit`} replace />;
 }
 
 export function AppRouters() {
@@ -145,8 +169,8 @@ export function AppRouters() {
 
 				},
 
-				{ path: 'lk', element: <Navigate to="/settings" replace /> },
-				{ path: 'fns', element: <Navigate to="/settings" replace /> },
+				{ path: 'lk', element: <Navigate to="/settings?section=profile" replace /> },
+				{ path: 'fns', element: <Navigate to="/settings?section=receipts" replace /> },
 				{ path: 'settings', element: <SettingsPage /> },
 				{ path: 'budget', element: <BudgetPage /> },
 				{ path: 'reports', element: <ReportsPage /> },
@@ -160,7 +184,7 @@ export function AppRouters() {
 
 					children: [
 
-						{ path: '', element: <AccountsListPage /> },
+						{ path: '', element: <Navigate to="/" replace /> },
 
 						{ path: 'new', element: <AccountCreatePage /> },
 
@@ -194,12 +218,24 @@ export function AppRouters() {
 				},
 
 				{
+					path: 'operation',
+					element: <Outlet />,
+					children: [
+						{ path: 'new', element: <TransactionCreatePage /> },
+						{ path: ':id/edit', element: <TransactionEditPage /> },
+					],
+				},
+				{
+					path: 'transfer/:id/edit',
+					element: <TransferEditPage />,
+				},
+				{
 					path: 'transactions',
 					element: <Outlet />,
 					children: [
 						{ path: '', element: <LegacyJournalRedirect /> },
-						{ path: 'new', element: <TransactionCreatePage /> },
-						{ path: ':id/edit', element: <TransactionEditPage /> },
+						{ path: 'new', element: <LegacyOperationNewRedirect /> },
+						{ path: ':id/edit', element: <LegacyOperationEditRedirect /> },
 					],
 				},
 				{
@@ -210,9 +246,9 @@ export function AppRouters() {
 
 					children: [
 
-						{ path: 'new', element: <TransferCreatePage /> },
+						{ path: 'new', element: <LegacyOperationNewRedirect /> },
 
-						{ path: ':id/edit', element: <TransferEditPage /> },
+						{ path: ':id/edit', element: <LegacyTransferEditRedirect /> },
 
 					],
 
@@ -265,7 +301,8 @@ export function AppRouters() {
 
 				},
 
-				{ path: 'account', element: <Navigate to="/accounts" replace /> },
+				{ path: 'account', element: <Navigate to="/" replace /> },
+				{ path: '*', element: <Navigate to="/" replace /> },
 
 				{ path: 'account/new', element: <Navigate to="/accounts/new" replace /> },
 

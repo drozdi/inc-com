@@ -31,6 +31,7 @@ import {
 	sumExpenseLineAmounts,
 	willBalanceGoNegative,
 } from '@/shared/lib/negative-balance';
+import type { OperationDraft } from '@/shared/lib/transaction-url';
 import { notification } from '@/shared/notification';
 import { getErrorMessage } from '@/shared/utils/error';
 import { formatBalance } from '@/shared/utils/number-format';
@@ -88,6 +89,8 @@ interface TransactionFormProps {
 	id?: ITransaction['id'];
 	type?: TransactionType;
 	defaultAccountId?: number;
+	seed?: OperationDraft | null;
+	onDraft?: (draft: OperationDraft) => void;
 	onSuccess?: (transaction: ITransaction) => void;
 }
 
@@ -107,24 +110,30 @@ export function TransactionForm({
 	id,
 	type = 'expense',
 	defaultAccountId,
+	seed,
+	onDraft,
 	onSuccess,
 }: TransactionFormProps) {
 	const [searchParams] = useSearchParams();
 	const [qrOpened, setQrOpened] = useState(searchParams.get('scan') === '1');
 	const [receiptJson, setReceiptJson] = useState<Record<string, unknown> | null>(null);
 	const [receiptOpened, setReceiptOpened] = useState(false);
-	const [receiptOpen, setReceiptOpen] = useState(false);
+	const [receiptOpen, setReceiptOpen] = useState(searchParams.get('scan') === '1');
 	const [itemsOpen, setItemsOpen] = useState(false);
 	const isExpense = type === 'expense';
 
 	const form = useForm<TransactionFormValues>({
 		initialValues: {
 			type,
-			accountId: defaultAccountId ? String(defaultAccountId) : null,
+			accountId: seed
+				? seed.accountId
+				: defaultAccountId
+					? String(defaultAccountId)
+					: null,
 			categoryId: null,
-			amount: 0,
-			date: new Date(),
-			comment: '',
+			amount: seed?.amount ?? 0,
+			date: seed?.date ?? new Date(),
+			comment: seed?.comment ?? '',
 			isManualAmount: isExpense,
 			fn: '',
 			fpd: '',
@@ -142,6 +151,21 @@ export function TransactionForm({
 			amount: (value) => (Number(value) > 0 ? null : 'Укажите сумму'),
 		},
 	});
+
+	useEffect(() => {
+		onDraft?.({
+			accountId: form.values.accountId,
+			amount: form.values.amount,
+			date: form.values.date,
+			comment: form.values.comment,
+		});
+	}, [
+		form.values.accountId,
+		form.values.amount,
+		form.values.date,
+		form.values.comment,
+		onDraft,
+	]);
 
 	const accountId = form.values.accountId ? Number(form.values.accountId) : 0;
 
@@ -464,7 +488,7 @@ export function TransactionForm({
 				: await createMutation.mutateAsync(payload);
 
 			notification.success(
-				id ? 'Транзакция обновлена' : 'Транзакция создана',
+				id ? 'Операция сохранена' : 'Операция сохранена',
 			);
 			onSuccess?.(result);
 		} catch (e: unknown) {
@@ -489,12 +513,19 @@ export function TransactionForm({
 	const accountIdProps = form.getInputProps('accountId');
 	const categoryIdProps = form.getInputProps('categoryId');
 
+	const currency = (accountsData?.items ?? []).find(
+		(account) => String(account.id) === form.values.accountId,
+	)?.currency;
+
 	const amountField = (
 		<NumberInput
 			label="Сумма"
 			decimalScale={2}
 			min={0}
 			size="lg"
+			data-autofocus
+			rightSection={currency || undefined}
+			rightSectionWidth={currency ? 56 : undefined}
 			{...form.getInputProps('amount')}
 			required
 			w="100%"
@@ -569,7 +600,8 @@ export function TransactionForm({
 				px={0}
 			>
 				{receiptOpen ? 'Чек ▾' : 'Чек ▸'}
-				{hasReceipt ? ' · позиции загружены' : ''}
+				{' · '}
+				{hasReceipt ? 'позиции загружены' : form.values.fn ? 'QR прочитан' : 'нет чека'}
 			</Button>
 			<Collapse expanded={receiptOpen}>
 				<Stack gap="xs">
@@ -659,7 +691,7 @@ export function TransactionForm({
 			</form>
 			<Template.Footer>
 				<Button type="submit" form="transaction-form" size="sm" loading={loading} color="green">
-					{id ? 'Сохранить' : 'Создать'}
+					Сохранить
 				</Button>
 			</Template.Footer>
 			<QrScannerModal

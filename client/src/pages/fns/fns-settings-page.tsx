@@ -10,7 +10,7 @@ import { getErrorMessage } from '@/shared/utils/error';
 import { Alert, Button, Group, Stack, Text, TextInput } from '@mantine/core';
 import { isNotEmpty, useForm } from '@mantine/form';
 
-export function FnsSettingsPage() {
+export function FnsSettingsPage({ hideTitle = false }: { hideTitle?: boolean }) {
 	const credentialsQuery = useFnsCredentialsQuery();
 	const requestMutation = useFnsAuthRequest();
 	const verifyMutation = useFnsAuthVerify();
@@ -73,7 +73,7 @@ export function FnsSettingsPage() {
 
 	return (
 		<>
-			<Template.Title>ФНС / проверка чеков</Template.Title>
+			{hideTitle ? null : <Template.Title>ФНС / проверка чеков</Template.Title>}
 			<Stack gap="md" maw={520}>
 				<Text size="sm" c="dimmed">
 					Подтвердите телефон из приложения «Проверка чеков». Пароль не хранится: после SMS

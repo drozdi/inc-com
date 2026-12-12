@@ -18,6 +18,7 @@ import { useEffect, useMemo } from 'react';
 import { TbArrowBarLeft, TbArrowBarRight, TbArrowLeft } from 'react-icons/tb';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ThemeBtn } from './components/theme-btn';
+import { useStoreTemplate } from '@/shared/stores/template';
 import { Template } from './store';
 
 export function MainLayout() {
@@ -33,6 +34,7 @@ export function MainLayout() {
 		'layout.desktop',
 		true,
 	);
+	const hasFooter = useStoreTemplate((state) => state.templates['footer'] != null);
 
 	useEffect(() => {
 		closeMobile();
@@ -42,7 +44,7 @@ export function MainLayout() {
 		<AppShell
 			layout="alt"
 			header={{ height: { base: 60, md: 70, lg: 80 } }}
-			footer={{ height: 60 }}
+			footer={hasFooter ? { height: 60 } : { height: 0 }}
 			navbar={{
 				width: desktopOpened ? 300 : 64,
 				breakpoint: 'sm',
@@ -128,7 +130,7 @@ export function MainLayout() {
 					</Container>
 				</ScrollArea>
 			</AppShell.Main>
-			<AppShell.Footer
+			{hasFooter ? <AppShell.Footer
 				px="md"
 				style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}
 			>
@@ -151,7 +153,7 @@ export function MainLayout() {
 					</Box>
 					<Box style={{ justifySelf: 'end' }} />
 				</Box>
-			</AppShell.Footer>
+			</AppShell.Footer> : null}
 		</AppShell>
 	);
 }

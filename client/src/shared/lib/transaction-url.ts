@@ -1,28 +1,42 @@
 import type { TransactionType } from '@/entities/transaction';
 
+export type OperationKind = TransactionType | 'transfer';
+
+export interface OperationDraft {
+	accountId: string | null;
+	amount: number | string;
+	date: Date | null;
+	comment: string;
+}
+
 export function transactionNewUrl(
 	type: TransactionType,
 	accountId?: number,
 ): string {
 	const params = new URLSearchParams({ type });
 	if (accountId && accountId > 0) {
-		params.set('accountId', String(accountId));
+		params.set('account', String(accountId));
 	}
-	return `/transactions/new?${params.toString()}`;
+	return `/operation/new?${params.toString()}`;
 }
 
 export function transferNewUrl(fromAccountId?: number): string {
+	const params = new URLSearchParams({ type: 'transfer' });
 	if (fromAccountId && fromAccountId > 0) {
-		const params = new URLSearchParams({
-			fromAccountId: String(fromAccountId),
-		});
-		return `/transfers/new?${params.toString()}`;
+		params.set('account', String(fromAccountId));
 	}
-	return '/transfers/new';
+	return `/operation/new?${params.toString()}`;
 }
 
 export function parseTransactionType(value: string | null): TransactionType {
 	return value === 'income' ? 'income' : 'expense';
+}
+
+export function parseOperationKind(value: string | null): OperationKind {
+	if (value === 'income' || value === 'transfer') {
+		return value;
+	}
+	return 'expense';
 }
 
 export function parseAccountIdParam(value: string | null): number | undefined {

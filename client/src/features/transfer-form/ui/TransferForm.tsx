@@ -8,6 +8,7 @@ import {
 } from '@/entities/transfer';
 import { useTransactionCategoriesQuery } from '@/entities/transaction-category';
 import { Template } from '@/layouts';
+import type { OperationDraft } from '@/shared/lib/transaction-url';
 import { notification } from '@/shared/notification';
 import {
 	AccountColorDot,
@@ -52,6 +53,8 @@ interface TransferAccountOption extends AccountSelectOption {
 interface TransferFormProps {
 	id?: ITransfer['id'];
 	defaultFromAccountId?: number;
+	seed?: OperationDraft | null;
+	onDraft?: (draft: OperationDraft) => void;
 	onSuccess?: (transfer: ITransfer) => void;
 }
 
@@ -70,19 +73,23 @@ function toFormDate(value?: string | null): Date | null {
 export function TransferForm({
 	id,
 	defaultFromAccountId,
+	seed,
+	onDraft,
 	onSuccess,
 }: TransferFormProps) {
 	const form = useForm<TransferFormValues>({
 		initialValues: {
-			fromAccountId: defaultFromAccountId
-				? String(defaultFromAccountId)
-				: null,
+			fromAccountId: seed
+				? seed.accountId
+				: defaultFromAccountId
+					? String(defaultFromAccountId)
+					: null,
 			toAccountId: null,
 			outgoingCategoryId: null,
 			incomingCategoryId: null,
-			amount: 0,
-			date: new Date(),
-			comment: '',
+			amount: seed?.amount ?? 0,
+			date: seed?.date ?? new Date(),
+			comment: seed?.comment ?? '',
 		},
 		validate: {
 			fromAccountId: isNotEmpty('Выберите счёт списания'),
@@ -97,6 +104,21 @@ export function TransferForm({
 	const { data: transferData } = useTransferQuery(id);
 	const createMutation = useTransferCreate();
 	const updateMutation = useTransferUpdate();
+
+	useEffect(() => {
+		onDraft?.({
+			accountId: form.values.fromAccountId,
+			amount: form.values.amount,
+			date: form.values.date,
+			comment: form.values.comment,
+		});
+	}, [
+		form.values.fromAccountId,
+		form.values.amount,
+		form.values.date,
+		form.values.comment,
+		onDraft,
+	]);
 
 	const accounts = accountsData?.items ?? [];
 	const fromAccountId = form.values.fromAccountId;
@@ -427,6 +449,12 @@ export function TransferForm({
 			<NumberInput
 				label="Сумма"
 				min={0}
+				data-autofocus
+				rightSection={
+					accounts.find((account) => String(account.id) === form.values.fromAccountId)
+						?.currency || undefined
+				}
+				rightSectionWidth={56}
 				{...form.getInputProps('amount')}
 				{...balanceInputProps}
 				required
@@ -451,7 +479,7 @@ export function TransferForm({
 		</form>
 		<Template.Footer>
 			<Button type="submit" form="transfer-form" size="sm" loading={loading} color="green">
-				{id ? 'Сохранить' : 'Создать'}
+				Сохранить
 			</Button>
 		</Template.Footer>
 		</>
