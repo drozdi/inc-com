@@ -3,12 +3,12 @@ import { PersonalForm } from '@/features/lk/personal-form';
 import { ThemeBtn } from '@/layouts/main-layout/components/theme-btn';
 import { Template } from '@/layouts';
 import { FnsSettingsPage } from '@/pages/fns/fns-settings-page';
-import { userDataApi } from '@/shared/api';
+import { api, userDataApi } from '@/shared/api';
 import {
 	DEFAULT_ACCOUNT_CODE,
 	parseDefaultAccountId,
 } from '@/shared/lib/default-account';
-import { Select, Stack, Text } from '@mantine/core';
+import { Button, Group, Select, Stack, Text, Textarea } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
@@ -53,6 +53,77 @@ function DefaultAccountSection() {
 	);
 }
 
+function parseCsv(text: string): Array<{ date: string; amount: string; comment: string }> {
+	return text
+		.split(/\r?\n/)
+		.map((line) => line.trim())
+		.filter(Boolean)
+		.map((line) => {
+			const [date, amount, comment] = line.split(';');
+			return { date: date ?? '', amount: amount ?? '', comment: comment ?? '' };
+		});
+}
+
+function CsvImportSection() {
+	const accounts = useAccountsQuery();
+	const [accountId, setAccountId] = useState<string | null>(null);
+	const [text, setText] = useState('');
+	const [report, setReport] = useState<string>('');
+
+	async function send(dryRun: boolean) {
+		if (!accountId) {
+			return;
+		}
+		const res = await api.post<{
+			dryRun?: boolean;
+			valid?: number;
+			created?: number;
+			errors?: Array<{ line: number; message: string }>;
+			preview?: Array<{ date: string; amount: string; comment: string }>;
+		}>('/transactions/import', {
+			accountId: Number(accountId),
+			dryRun,
+			rows: parseCsv(text),
+		});
+		const errors = (res.data.errors ?? []).map((row) => `строка ${row.line}: ${row.message}`).join('; ');
+		const preview = (res.data.preview ?? [])
+			.map((row) => `${row.date} ${row.amount} ${row.comment}`)
+			.join('\n');
+		setReport(
+			[
+				dryRun ? `Распознано ${res.data.valid ?? 0}` : `Записано ${res.data.created ?? 0}`,
+				errors,
+				preview,
+			]
+				.filter(Boolean)
+				.join('\n'),
+		);
+	}
+
+	return (
+		<Stack>
+			<Text size="sm">Формат: дата;сумма;комментарий</Text>
+			<Select
+				label="Счёт"
+				data={(accounts.data?.items ?? []).map((account) => ({
+					value: String(account.id),
+					label: account.label,
+				}))}
+				value={accountId}
+				onChange={setAccountId}
+			/>
+			<Textarea label="CSV" minRows={6} value={text} onChange={(event) => setText(event.currentTarget.value)} />
+			<Group>
+				<Button variant="default" onClick={() => void send(true)}>
+					Предпросмотр
+				</Button>
+				<Button onClick={() => void send(false)}>Импортировать</Button>
+			</Group>
+			{report ? <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{report}</Text> : null}
+		</Stack>
+	);
+}
+
 export function SettingsPage() {
 	const [searchParams, setSearchParams] = useSearchParams();
 	const section = SECTIONS.some((item) => item.value === searchParams.get('section'))
@@ -79,12 +150,7 @@ export function SettingsPage() {
 				{section === 'password' ? <PersonalForm part="password" /> : null}
 				{section === 'receipts' ? <FnsSettingsPage hideTitle /> : null}
 				{section === 'default-account' ? <DefaultAccountSection /> : null}
-				{section === 'import' ? (
-					<Text size="sm">
-						Файл CSV: дата;сумма;комментарий. Импорт создаёт операции расхода на выбранном
-						счёте. Предпросмотр будет на этом экране.
-					</Text>
-				) : null}
+				{section === 'import' ? <CsvImportSection /> : null}
 				{section === 'appearance' ? (
 					<Stack gap="xs">
 						<Text size="sm">Тема оформления</Text>

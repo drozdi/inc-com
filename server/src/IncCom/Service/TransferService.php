@@ -273,9 +273,7 @@ class TransferService
         }
 
         if ($category->getType() !== $expectedType->value) {
-            throw new \InvalidArgumentException(
-                sprintf('Category must be of type %s.', $expectedType->value),
-            );
+            throw new \InvalidArgumentException(sprintf('Category must be of type %s.', $expectedType->value));
         }
 
         return $category;
@@ -327,9 +325,7 @@ class TransferService
         }
 
         if ($fromAccount->getCurrency() !== $toAccount->getCurrency()) {
-            throw new \InvalidArgumentException(
-                'Transfer is only allowed between accounts with the same currency.',
-            );
+            throw new \InvalidArgumentException('Transfer is only allowed between accounts with the same currency.');
         }
     }
 }

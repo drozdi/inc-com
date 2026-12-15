@@ -34,7 +34,7 @@ import {
 	UnstyledButton,
 } from '@mantine/core';
 import { modals } from '@mantine/modals';
-import { useQueries } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { TbTrash } from 'react-icons/tb';
 import { Link } from 'react-router-dom';
@@ -453,7 +453,7 @@ function amountTone(type: ITransaction['type'], isTransfer: boolean): string {
 	if (isTransfer) {
 		return 'var(--mantine-color-gray-7)';
 	}
-	return isExpenseType(type) ? '#e03131' : '#2b8a3e';
+	return isExpenseType(type) ? 'var(--mantine-color-red-7)' : 'var(--mantine-color-green-8)';
 }
 
 function TransactionAmountCell({
@@ -590,6 +590,7 @@ function TransactionJournalRow({
 		view === 'categories' && comment && comment !== title ? comment : null,
 		view === 'goods' && comment && categoryLabel ? categoryLabel : null,
 		accountLabel ?? null,
+		transaction.sellerName?.trim() || null,
 		isTransfer
 			? formatTransferCounterpartyLine(
 					transaction.transferCounterparty,
@@ -816,33 +817,18 @@ export function TransactionTableWidget({
 }: TransactionTableWidgetProps) {
 	const hasAccount = accountId !== undefined && accountId > 0;
 	const { data: accountsData, isLoading: accountsLoading } = useAccountsQuery();
-	const accountIds = useMemo(() => {
-		if (hasAccount) {
-			return [accountId];
-		}
-		return (accountsData?.items ?? []).map((account) => account.id);
-	}, [hasAccount, accountId, accountsData?.items]);
 
-	const requestFilters = useMemo(() => {
-		if (filters.type !== 'transfer') {
-			return filters;
-		}
-		const next = { ...filters };
-		delete next.type;
-		return next;
-	}, [filters]);
-
-	const results = useQueries({
-		queries: accountIds.map((id) => ({
-			queryKey: ['transactions', { accountId: id, limit: 100, offset: 0, ...requestFilters }],
-			queryFn: () =>
-				requestTransactionList({
-					accountId: id,
-					limit: 100,
-					offset: 0,
-					...requestFilters,
-				}),
-		})),
+	const listQuery = useInfiniteQuery({
+		queryKey: ['transactions', 'journal', hasAccount ? accountId : 0, filters],
+		initialPageParam: 1,
+		queryFn: ({ pageParam }) =>
+			requestTransactionList({
+				...(hasAccount ? { accountId } : {}),
+				limit: 50,
+				offset: pageParam - 1,
+				...filters,
+			}),
+		getNextPageParam: (last) => (last.next > 0 ? last.next : undefined),
 	});
 
 	const deleteTransaction = useTransactionDelete();
@@ -881,23 +867,18 @@ export function TransactionTableWidget({
 	const scopedAccountColor =
 		accountId !== undefined ? accountsById.get(accountId)?.color : undefined;
 
-	const transactions = useMemo(() => {
-		const merged: ITransaction[] = [];
-		for (const result of results) {
-			merged.push(...(result.data?.items ?? []));
-		}
-		if (filters.type !== 'transfer') {
-			return merged;
-		}
-		return merged.filter((item) => item.transferId != null);
-	}, [results, filters.type]);
+	const transactions = useMemo(
+		() => listQuery.data?.pages.flatMap((page) => page.items) ?? [],
+		[listQuery.data?.pages],
+	);
+	const currencyTotals = listQuery.data?.pages[0]?.totals?.byCurrency ?? [];
 
 	const dayGroups = useMemo(
 		() => groupTransactionsByLocalDay(transactions, !hasAccount),
 		[transactions, hasAccount],
 	);
 
-	const isLoading = accountsLoading || results.some((result) => result.isLoading);
+	const isLoading = accountsLoading || listQuery.isLoading;
 
 	function askDelete(entry: JournalEntry) {
 		const transferId =
@@ -948,6 +929,17 @@ export function TransactionTableWidget({
 	}
 
 	return (
+		<Stack gap="sm">
+		{currencyTotals.length > 0 ? (
+			<Group gap="md">
+				{currencyTotals.map((row) => (
+					<Text key={row.currency} size="sm">
+						Доход +{formatBalance(row.income)} · Расход −{formatBalance(row.expense)} · Итого{' '}
+						{formatBalance(row.net)} {row.currency}
+					</Text>
+				))}
+			</Group>
+		) : null}
 		<Paper radius="md" withBorder>
 			<Stack gap={0}>
 				{dayGroups.map((group) => {
@@ -958,7 +950,7 @@ export function TransactionTableWidget({
 							justify="space-between"
 							px="sm"
 							py={6}
-							bg="gray.0"
+							bg="var(--mantine-color-default)"
 							wrap="nowrap"
 						>
 							<Text size="xs" c="dimmed">
@@ -967,7 +959,7 @@ export function TransactionTableWidget({
 							<Text
 								size="xs"
 								fw={600}
-								style={{ color: net < 0 ? '#e03131' : '#2b8a3e' }}
+								c={net < 0 ? 'red' : 'green'}
 							>
 								{net < 0 ? '−' : '+'}
 								{formatBalance(Math.abs(net))}
@@ -1004,5 +996,15 @@ export function TransactionTableWidget({
 				})}
 			</Stack>
 		</Paper>
+		{listQuery.hasNextPage ? (
+			<Button
+				variant="light"
+				loading={listQuery.isFetchingNextPage}
+				onClick={() => void listQuery.fetchNextPage()}
+			>
+				Показать ещё
+			</Button>
+		) : null}
+		</Stack>
 	);
 }

@@ -9,6 +9,7 @@ import {
 import { useTransactionCategoriesQuery } from '@/entities/transaction-category';
 import { Template } from '@/layouts';
 import type { OperationDraft } from '@/shared/lib/transaction-url';
+import { requestTransferDelete } from '@/entities/transfer';
 import { notification } from '@/shared/notification';
 import {
 	AccountColorDot,
@@ -31,6 +32,7 @@ import {
 	Stack,
 	TextInput,
 } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import { DateTimePicker } from '@mantine/dates';
 import dayjs from 'dayjs';
 import { isNotEmpty, useForm } from '@mantine/form';
@@ -333,7 +335,23 @@ export function TransferForm({
 				? await updateMutation.mutateAsync({ id, ...payload })
 				: await createMutation.mutateAsync(payload);
 
-			notification.success(id ? 'Перевод обновлён' : 'Перевод создан');
+			if (!id && result.id) {
+				notifications.show({
+					title: 'Перевод сохранён',
+					message: (
+						<Button
+							size="compact-xs"
+							variant="subtle"
+							onClick={() => void requestTransferDelete(result.id)}
+						>
+							Отменить
+						</Button>
+					),
+					autoClose: 8000,
+				});
+			} else {
+				notification.success('Перевод сохранён');
+			}
 			onSuccess?.(result);
 		} catch (e: unknown) {
 			const error = getErrorMessage(e, 'Не удалось сохранить перевод');

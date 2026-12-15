@@ -46,6 +46,10 @@ export interface ITransaction {
 	receiptJson: Record<string, unknown> | null;
 	transferId: number | null;
 	transferCounterparty: ITransferCounterparty | null;
+	sellerName?: string | null;
+	authorName?: string | null;
+	canEdit?: boolean;
+	canDelete?: boolean;
 	items: ITransactionItem[];
 }
 
@@ -56,7 +60,8 @@ export interface ITransactionFilters {
 	dateFrom?: string;
 	dateTo?: string;
 	mcc?: string;
-	author?: number;
+	q?: string;
+	author?: number | 'others';
 }
 
 export interface ITransactionCreateItem {

@@ -2,7 +2,7 @@
 
 namespace IncCom\Controller;
 
-use IncCom\Service\FnsCredentialService;
+use IncCom\Service\FnsReceiptService;
 use Main\Entity\User;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -10,11 +10,11 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
-#[Route('/api/fns/credentials', name: 'api_fns_credentials_')]
+#[Route('/api/fns/credentials', name: 'api_inccom_fns_credentials_')]
 class FnsCredentialsController extends AbstractController
 {
     public function __construct(
-        private readonly FnsCredentialService $fnsCredentialService,
+        private readonly FnsReceiptService $fnsReceiptService,
     ) {
     }
 
@@ -25,7 +25,7 @@ class FnsCredentialsController extends AbstractController
             return $this->json(['error' => 'Unauthorized'], Response::HTTP_UNAUTHORIZED);
         }
 
-        return $this->json($this->fnsCredentialService->serializeCredentialPublic($user));
+        return $this->json($this->fnsReceiptService->serializeCredentialPublic($user));
     }
 
     #[Route('', name: 'delete', methods: ['DELETE'])]
@@ -35,7 +35,7 @@ class FnsCredentialsController extends AbstractController
             return $this->json(['error' => 'Unauthorized'], Response::HTTP_UNAUTHORIZED);
         }
 
-        $this->fnsCredentialService->deleteCredential($user);
+        $this->fnsReceiptService->deleteCredential($user);
 
         return $this->json(['ok' => true]);
     }

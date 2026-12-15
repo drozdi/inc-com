@@ -3,213 +3,177 @@
 namespace IncCom\Service;
 
 use Doctrine\ORM\EntityManagerInterface;
-use IncCom\Entity\Product;
 use IncCom\Entity\Transaction;
-use IncCom\Entity\TransactionItem;
-use IncCom\Enum\TransactionType;
+use IncCom\Entity\UserFnsCredential;
 use IncCom\FnsClient\FiscalQrBuilder;
 use IncCom\FnsClient\MobileFnsClient;
 use IncCom\FnsClient\MobileFnsException;
-use IncCom\Repository\ProductRepository;
+use IncCom\Repository\UserFnsCredentialRepository;
 use Main\Entity\User;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
 class FnsReceiptService
 {
     public function __construct(
-        private readonly FnsCredentialService $credentialService,
+        private readonly UserFnsCredentialRepository $credentialRepository,
+        private readonly EntityManagerInterface $entityManager,
+        private readonly FnsTokenCipher $tokenCipher,
+        private readonly TransactionService $transactionService,
         private readonly MobileFnsClient $mobileFnsClient,
         private readonly FiscalQrBuilder $fiscalQrBuilder,
-        private readonly ProductRepository $productRepository,
-        private readonly CategoryCatalog $categoryCatalog,
-        private readonly EntityManagerInterface $entityManager,
     ) {
     }
 
-    /**
-     * @param array<string, mixed> $fields
-     *
-     * @return array{check: array{code: int|null, message: string|null}, ticket: array<string, mixed>, items: list<array{itemId: int, itemName: string, quantity: string, price: string}>}
-     */
-    public function preview(User $user, array $fields): array
+    public function getCredential(User $user): ?UserFnsCredential
     {
-        $ticket = $this->loadTicket($user, $fields);
-        $items = $this->materializeItems($user, $ticket);
+        return $this->credentialRepository->findOneByUser($user);
+    }
+
+    public function hasCredentials(User $user): bool
+    {
+        $credential = $this->getCredential($user);
+        if (!$credential instanceof UserFnsCredential) {
+            return false;
+        }
+
+        return '' !== trim($credential->getPhone())
+            && null !== $credential->getRefreshToken()
+            && '' !== trim($credential->getRefreshToken());
+    }
+
+    /**
+     * @return array{configured: bool, phone: string|null}
+     */
+    public function serializeCredentialPublic(User $user): array
+    {
+        $credential = $this->getCredential($user);
+        if (!$this->hasCredentials($user) || !$credential instanceof UserFnsCredential) {
+            return [
+                'configured' => false,
+                'phone' => null,
+            ];
+        }
 
         return [
-            'check' => $this->check($ticket),
-            'ticket' => $ticket,
-            'items' => $items,
+            'configured' => true,
+            'phone' => $credential->getPhone(),
         ];
     }
 
-    /**
-     * @param array<string, mixed> $fields
-     *
-     * @return array{check: array{code: int|null, message: string|null}, ticket: array<string, mixed>, items: list<array{itemId: int, itemName: string, quantity: string, price: string}>, transaction: Transaction}
-     */
-    public function fetchIntoTransaction(User $user, Transaction $transaction, array $fields): array
+    public function requestPhoneCode(User $user, string $phone): void
     {
-        if ($transaction->getReceiptJson() !== null) {
-            throw new BadRequestHttpException('Чек уже загружен из ФНС');
-        }
-        if ($transaction->getType() !== TransactionType::Expense) {
-            throw new BadRequestHttpException('Проверка чека доступна только для расхода');
-        }
-
-        $ticket = $this->loadTicket($user, $fields);
-        $items = $this->materializeItems($user, $ticket);
-
-        $transaction->setReceiptJson($ticket);
-        $transaction->setReceiptCheckedAt(new \DateTime());
-        $this->rememberFiscalFields($transaction, $fields);
-        if ($items !== []) {
-            $this->replaceItems($transaction, $items);
-        }
-        $this->entityManager->flush();
-
-        return [
-            'check' => $this->check($ticket),
-            'ticket' => $ticket,
-            'items' => $items,
-            'transaction' => $transaction,
-        ];
-    }
-
-    /**
-     * Товары и строки из уже сохранённого ответа ФНС, без повторного запроса.
-     *
-     * @return list<array{itemId: int, itemName: string, quantity: string, price: string}>
-     */
-    public function applyStoredReceipt(User $user, Transaction $transaction): array
-    {
-        $ticket = $transaction->getReceiptJson();
-        if (!is_array($ticket) || $ticket === []) {
-            throw new BadRequestHttpException('Сначала загрузите чек');
-        }
-        if ($transaction->getItems()->count() > 0) {
-            $existing = [];
-            foreach ($transaction->getItems() as $item) {
-                if (!$item instanceof TransactionItem) {
-                    continue;
-                }
-                $existing[] = [
-                    'itemId' => (int) $item->getItem()->getId(),
-                    'itemName' => $item->getItem()->getLabel(),
-                    'quantity' => $item->getQuantity(),
-                    'price' => $item->getPrice(),
-                ];
-            }
-
-            return $existing;
-        }
-
-        $items = $this->materializeItems($user, $ticket);
-        if ($items !== []) {
-            $this->replaceItems($transaction, $items);
-            $this->entityManager->flush();
-        }
-
-        return $items;
-    }
-
-    /**
-     * @param array<string, mixed> $fields
-     *
-     * @return array<string, mixed>
-     */
-    private function loadTicket(User $user, array $fields): array
-    {
-        $qr = $this->fiscalQrBuilder->build($fields);
-        $session = $this->credentialService->openSession($user);
-
+        $phone = $this->normalizePhone($phone);
+        $credential = $this->ensureCredential($user);
         try {
-            $ticket = $this->mobileFnsClient->getTicket($session['sessionId'], $qr, $session['deviceId']);
+            $this->mobileFnsClient->requestPhoneCode($phone, $credential->getDeviceId());
+        } catch (MobileFnsException $e) {
+            throw new BadRequestHttpException($e->getMessage(), $e);
+        }
+    }
+
+    public function verifyPhoneCode(User $user, string $phone, string $code): UserFnsCredential
+    {
+        $phone = $this->normalizePhone($phone);
+        $code = preg_replace('/\D+/', '', $code) ?? '';
+        if (strlen($code) < 4 || strlen($code) > 8) {
+            throw new BadRequestHttpException('Укажите код из SMS');
+        }
+
+        $credential = $this->ensureCredential($user);
+        try {
+            $session = $this->mobileFnsClient->verifyPhone($phone, $code, $credential->getDeviceId());
         } catch (MobileFnsException $e) {
             throw new BadRequestHttpException($e->getMessage(), $e);
         }
 
-        return $ticket;
-    }
-
-    /**
-     * @param array<string, mixed> $ticket
-     *
-     * @return list<array{itemId: int, itemName: string, quantity: string, price: string}>
-     */
-    private function materializeItems(User $user, array $ticket): array
-    {
-        $parsed = (new ReceiptJsonParser())->extractItems($ticket);
-        $items = [];
-        foreach ($parsed as $row) {
-            $product = $this->findOrCreateProduct($user, $row['name']);
-            $items[] = [
-                'itemId' => (int) $product->getId(),
-                'itemName' => $product->getLabel(),
-                'quantity' => $row['quantity'],
-                'price' => $row['price'],
-            ];
-        }
-
-        return $items;
-    }
-
-    private function findOrCreateProduct(User $user, string $name): Product
-    {
-        $userId = $user->getId();
-        if (null === $userId) {
-            throw new BadRequestHttpException('Пользователь не найден');
-        }
-
-        $existing = $this->productRepository->findOneByName($name);
-        if ($existing instanceof Product) {
-            return $existing;
-        }
-
-        $product = new Product();
-        $product->setLabel($name);
-        $this->entityManager->persist($product);
+        $credential->setPhone($phone);
+        $credential->setRefreshToken($this->tokenCipher->encrypt($session['refresh_token']));
         $this->entityManager->flush();
 
-        return $product;
+        return $credential;
     }
 
-    /**
-     * @param list<array{itemId: int, itemName: string, quantity: string, price: string}> $items
-     */
-    private function replaceItems(Transaction $transaction, array $items): void
+    public function deleteCredential(User $user): void
     {
-        foreach ($transaction->getItems()->toArray() as $existing) {
-            if ($existing instanceof TransactionItem) {
-                $transaction->removeItem($existing);
-                $this->entityManager->remove($existing);
-            }
-        }
-
-        foreach ($items as $row) {
-            $product = $this->productRepository->find($row['itemId']);
-            if (!$product instanceof Product) {
-                continue;
-            }
-            $category = $this->categoryCatalog->suggest($transaction->getAccount(), $product->getLabel());
-            $this->categoryCatalog->assign($transaction->getAccount(), $product, $category);
-            $item = new TransactionItem();
-            $item->setItem($product);
-            $item->setCategory($category);
-            $item->setName($product->getLabel());
-            $item->setSource('receipt');
-            $item->setQuantity($row['quantity']);
-            $item->setPrice($row['price']);
-            $item->computeSum();
-            $transaction->addItem($item);
+        $credential = $this->getCredential($user);
+        if ($credential instanceof UserFnsCredential) {
+            $this->entityManager->remove($credential);
+            $this->entityManager->flush();
         }
     }
 
     /**
-     * @param array<string, mixed> $fields
+     * @param array{
+     *     fn?: string|null,
+     *     fd?: string|null,
+     *     fp?: string|null,
+     *     fpd?: string|null,
+     *     amount?: string|float|int|null,
+     *     date?: string|null,
+     *     t?: string|null,
+     *     n?: string|int|null,
+     *     type?: string|null
+     * } $fields
+     *
+     * @return array{check: array{code: int|null, message: string|null}, ticket: mixed}
      */
-    private function rememberFiscalFields(Transaction $transaction, array $fields): void
+    public function preview(User $user, array $fields): array
     {
+        return $this->checkAndGet($user, $fields);
+    }
+
+    /**
+     * @param array{
+     *     fn?: string|null,
+     *     fd?: string|null,
+     *     fp?: string|null,
+     *     fpd?: string|null,
+     *     amount?: string|float|int|null,
+     *     date?: string|null,
+     *     t?: string|null,
+     *     n?: string|int|null,
+     *     type?: string|null,
+     *     fill_items?: mixed
+     * } $overrides
+     *
+     * @return array{check: array{code: int|null, message: string|null}, ticket: mixed, transaction: Transaction}
+     */
+    public function fetchIntoTransaction(User $user, Transaction $transaction, array $overrides = []): array
+    {
+        if (null !== $transaction->getReceiptJson()) {
+            throw new BadRequestHttpException('Чек уже загружен из ФНС');
+        }
+
+        $fields = [
+            'fn' => $overrides['fn'] ?? $transaction->getFn(),
+            'fd' => $overrides['fd'] ?? $transaction->getFd(),
+            'fp' => $overrides['fp'] ?? $transaction->getFp(),
+            'fpd' => $overrides['fpd'] ?? $transaction->getFpd(),
+            'amount' => $overrides['amount'] ?? $transaction->getAmount(),
+            'date' => $overrides['date'] ?? $transaction->getDate()?->format(\DateTimeInterface::ATOM),
+            't' => $overrides['t'] ?? null,
+            'n' => $overrides['n'] ?? null,
+            'type' => $overrides['type'] ?? $transaction->getType()->value,
+        ];
+        $fillItems = filter_var($overrides['fill_items'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+        $result = $this->checkAndGet($user, $fields);
+        $ticket = $result['ticket'];
+        if (null === $ticket) {
+            throw new BadRequestHttpException($result['error'] ?? $result['check']['message'] ?? 'Не удалось загрузить чек');
+        }
+
+        $asArray = json_decode(json_encode($ticket, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($asArray)) {
+            throw new BadRequestHttpException('Некорректный ответ ФНС');
+        }
+
+        $transaction->setReceiptJson($asArray);
+        $transaction->setReceiptCheckedAt(new \DateTime());
+        $seller = $this->extractSeller($asArray);
+        if (null !== $seller) {
+            $transaction->setSellerName($seller);
+        }
         if (!empty($fields['fn'])) {
             $transaction->setFn((string) $fields['fn']);
         }
@@ -222,20 +186,162 @@ class FnsReceiptService
         if (!empty($fields['fpd'])) {
             $transaction->setFpd((string) $fields['fpd']);
         }
+        $this->entityManager->flush();
+
+        if ($fillItems) {
+            try {
+                $transaction = $this->transactionService->applyReceiptItems($transaction, $asArray, $user);
+            } catch (\InvalidArgumentException $e) {
+                throw new BadRequestHttpException($e->getMessage());
+            }
+        }
+
+        return [
+            ...$result,
+            'transaction' => $transaction,
+        ];
+    }
+
+    public function applyStoredReceiptItems(User $user, Transaction $transaction): Transaction
+    {
+        $json = $transaction->getReceiptJson();
+        if (null === $json || $json === []) {
+            throw new BadRequestHttpException('Сначала загрузите чек');
+        }
+
+        try {
+            return $this->transactionService->applyReceiptItems($transaction, $json, $user);
+        } catch (\InvalidArgumentException $e) {
+            throw new BadRequestHttpException($e->getMessage());
+        }
     }
 
     /**
-     * @param array<string, mixed> $ticket
-     *
-     * @return array{code: int|null, message: string|null}
+     * @return array{check: array{code: int|null, message: string|null}, ticket: mixed}
      */
-    private function check(array $ticket): array
+    /**
+     * @param array<string, mixed> $receipt
+     */
+    private function extractSeller(array $receipt): ?string
     {
+        $candidates = [
+            $receipt['user'] ?? null,
+            $receipt['retailPlace'] ?? null,
+            $receipt['seller'] ?? null,
+            $receipt['content']['user'] ?? null,
+            $receipt['ticket']['document']['receipt']['user'] ?? null,
+            $receipt['document']['receipt']['user'] ?? null,
+        ];
+        foreach ($candidates as $candidate) {
+            if (is_string($candidate) && '' !== trim($candidate)) {
+                return trim($candidate);
+            }
+        }
+
+        return null;
+    }
+
+    private function checkAndGet(User $user, array $fields): array
+    {
+        $qr = $this->fiscalQrBuilder->build($fields);
+        $session = $this->openSession($user);
+
+        try {
+            $ticket = $this->mobileFnsClient->getTicket($session['sessionId'], $qr, $session['deviceId']);
+        } catch (MobileFnsException $e) {
+            throw new BadRequestHttpException($e->getMessage(), $e);
+        }
+
         $message = $ticket['statusDescription'] ?? null;
 
+        $items = is_array($ticket) ? (new ReceiptJsonParser())->extractItems($ticket) : [];
+
         return [
-            'code' => isset($ticket['status']) ? (int) $ticket['status'] : 200,
-            'message' => is_string($message) ? $message : null,
+            'check' => [
+                'code' => isset($ticket['status']) ? (int) $ticket['status'] : 200,
+                'message' => is_string($message) ? $message : null,
+            ],
+            'ticket' => $ticket,
+            'items' => $items,
         ];
+    }
+
+    /**
+     * @return array{sessionId: string, deviceId: string}
+     */
+    private function openSession(User $user): array
+    {
+        if (!$this->hasCredentials($user)) {
+            throw new BadRequestHttpException('Подтвердите телефон в настройках ФНС');
+        }
+        $credential = $this->getCredential($user);
+        \assert($credential instanceof UserFnsCredential);
+
+        $refresh = $this->tokenCipher->decrypt((string) $credential->getRefreshToken());
+        if ('' === $refresh) {
+            throw new BadRequestHttpException('Подтвердите телефон в настройках ФНС');
+        }
+
+        try {
+            $session = $this->mobileFnsClient->refresh($refresh, $credential->getDeviceId());
+        } catch (MobileFnsException $e) {
+            throw new BadRequestHttpException($e->getMessage(), $e);
+        }
+
+        $credential->setRefreshToken($this->tokenCipher->encrypt($session['refresh_token']));
+        $this->entityManager->flush();
+
+        return [
+            'sessionId' => $session['sessionId'],
+            'deviceId' => $credential->getDeviceId(),
+        ];
+    }
+
+    private function ensureCredential(User $user): UserFnsCredential
+    {
+        $credential = $this->getCredential($user);
+        if (!$credential instanceof UserFnsCredential) {
+            $credential = new UserFnsCredential($user);
+            $this->entityManager->persist($credential);
+        }
+        if ('' === $credential->getDeviceId()) {
+            $credential->setDeviceId($this->newDeviceId());
+            $this->entityManager->flush();
+        }
+
+        return $credential;
+    }
+
+    private function normalizePhone(string $raw): string
+    {
+        $digits = preg_replace('/\D+/', '', $raw) ?? '';
+        if (1 === preg_match('/^8\d{10}$/', $digits)) {
+            $digits = '7'.substr($digits, 1);
+        }
+        if (1 === preg_match('/^\d{10}$/', $digits)) {
+            $digits = '7'.$digits;
+        }
+        if (1 !== preg_match('/^7\d{10}$/', $digits)) {
+            throw new BadRequestHttpException('Укажите телефон в формате +7XXXXXXXXXX');
+        }
+
+        return '+'.$digits;
+    }
+
+    private function newDeviceId(): string
+    {
+        $bytes = random_bytes(16);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0F) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3F) | 0x80);
+        $hex = bin2hex($bytes);
+
+        return sprintf(
+            '%s-%s-%s-%s-%s',
+            substr($hex, 0, 8),
+            substr($hex, 8, 4),
+            substr($hex, 12, 4),
+            substr($hex, 16, 4),
+            substr($hex, 20, 12),
+        );
     }
 }

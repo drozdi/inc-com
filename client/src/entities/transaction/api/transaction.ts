@@ -156,7 +156,13 @@ export async function requestTransactionList(
 
 	params: IRequestTransactionList,
 
-): Promise<IResponseList<ITransaction>> {
+): Promise<
+	IResponseList<ITransaction> & {
+		totals?: {
+			byCurrency?: Array<{ currency: string; income: string; expense: string; net: string }>;
+		};
+	}
+> {
 
 	const { page, size } = getPageSize(params);
 
@@ -176,7 +182,9 @@ export async function requestTransactionList(
 
 
 
-	if (params.type) queryParams['type'] = params.type;
+	if (params.type === 'transfer' || params.type === 'income' || params.type === 'expense') {
+		queryParams['kind'] = params.type;
+	}
 
 	if (params.category) queryParams['category'] = params.category;
 
@@ -186,17 +194,26 @@ export async function requestTransactionList(
 
 	if (params.mcc) queryParams['mcc'] = params.mcc;
 
+	if (params.q) queryParams['q'] = params.q;
+
 	if (params.author) queryParams['author'] = params.author;
 
 
 
-	const res = await api.get<PaginatedResponse<ApiTransaction>>('/transactions', {
+	const res = await api.get<
+		PaginatedResponse<ApiTransaction> & {
+			totals?: { byCurrency?: Array<{ currency: string; income: string; expense: string; net: string }> };
+		}
+	>('/transactions', {
 
 		params: queryParams,
 
 	});
 
-	return toLegacyListResponse(res.data);
+	return {
+		...toLegacyListResponse(res.data),
+		totals: res.data.totals,
+	};
 
 }
 
@@ -270,6 +287,34 @@ export async function requestTransactionDelete(
 
 	return existing;
 
+}
+
+export async function requestTransactionExport(
+	params: IRequestTransactionList,
+): Promise<void> {
+	const queryParams: Record<string, string | number> = {};
+	if (params.accountId !== undefined && params.accountId > 0) {
+		queryParams['account'] = params.accountId;
+	}
+	if (params.type === 'transfer' || params.type === 'income' || params.type === 'expense') {
+		queryParams['kind'] = params.type;
+	}
+	if (params.category) queryParams['category'] = params.category;
+	if (params.dateFrom) queryParams['dateFrom'] = params.dateFrom;
+	if (params.dateTo) queryParams['dateTo'] = params.dateTo;
+	if (params.q) queryParams['q'] = params.q;
+	if (params.author) queryParams['author'] = params.author;
+	const res = await api.get<Blob>('/transactions/export', {
+		params: queryParams,
+		responseType: 'blob',
+	});
+	const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8' });
+	const url = URL.createObjectURL(blob);
+	const link = document.createElement('a');
+	link.href = url;
+	link.download = 'journal.csv';
+	link.click();
+	URL.revokeObjectURL(url);
 }
 
 export type ExpenseMonthFact = {

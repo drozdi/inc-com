@@ -27,8 +27,10 @@ import {
 	transferNewUrl,
 	type OperationDraft,
 } from '@/shared/lib/transaction-url';
+import { requestTransactionExport } from '@/entities/transaction';
+import { useStoreUserProfile } from '@/entities/user';
 import { TransactionTableWidget } from '@/widgets';
-import { Group, SegmentedControl, Select, Stack, Text } from '@mantine/core';
+import { Button, Group, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
 import dayjs from 'dayjs';
 import { useEffect, useMemo, useState } from 'react';
@@ -71,7 +73,10 @@ export function TransactionsListPage() {
 	const accountId = routeAccountId ?? queryAccountId;
 
 	const [view, setView] = useState<'goods' | 'categories'>('goods');
-	const typeFilter = searchParams.get('type');
+	const { userData } = useStoreUserProfile();
+	const typeFilter = searchParams.get('kind') ?? searchParams.get('type');
+	const queryText = searchParams.get('q') ?? '';
+	const authorFilter = searchParams.get('author');
 	const dateFrom = searchParams.get('from');
 	const dateTo = searchParams.get('to');
 	const preset =
@@ -114,11 +119,17 @@ export function TransactionsListPage() {
 		});
 	};
 
+	const selectedAccount = accounts.find((account) => account.id === accountId);
+	const isSharedAccount =
+		(selectedAccount?.users ?? selectedAccount?.participants ?? []).length > 1;
+
 	const filters = useMemo(() => {
 		const result: {
 			type?: TransactionType | 'transfer';
 			dateFrom?: string;
 			dateTo?: string;
+			q?: string;
+			author?: number | 'others';
 		} = {};
 		if (typeFilter === 'income' || typeFilter === 'expense' || typeFilter === 'transfer') {
 			result.type = typeFilter;
@@ -129,8 +140,16 @@ export function TransactionsListPage() {
 		if (dateTo) {
 			result.dateTo = dayjs(dateTo).endOf('day').toISOString();
 		}
+		if (queryText.trim()) {
+			result.q = queryText.trim();
+		}
+		if (isSharedAccount && authorFilter === 'me' && userData?.id) {
+			result.author = userData.id;
+		} else if (isSharedAccount && authorFilter === 'others') {
+			result.author = 'others';
+		}
 		return result;
-	}, [typeFilter, dateFrom, dateTo]);
+	}, [typeFilter, dateFrom, dateTo, queryText, authorFilter, isSharedAccount, userData?.id]);
 
 	const accountSelect = showAccountSelect ? (
 		<Select
@@ -162,7 +181,10 @@ export function TransactionsListPage() {
 					<SegmentedControl
 						value={typeFilter ?? 'all'}
 						onChange={(value) =>
-							setJournalParams({ type: value === 'all' ? null : value })
+							setJournalParams({
+								kind: value === 'all' ? null : value,
+								type: null,
+							})
 						}
 						data={[
 							{ value: 'all', label: 'Все' },
@@ -201,6 +223,33 @@ export function TransactionsListPage() {
 							/>
 						</Group>
 					) : null}
+					<TextInput
+						label="Поиск"
+						placeholder="Комментарий, товар, магазин"
+						value={queryText}
+						onChange={(event) =>
+							setJournalParams({ q: event.currentTarget.value || null })
+						}
+					/>
+					{isSharedAccount ? (
+						<SegmentedControl
+							value={authorFilter ?? 'all'}
+							onChange={(value) =>
+								setJournalParams({ author: value === 'all' ? null : value })
+							}
+							data={[
+								{ value: 'all', label: 'Все' },
+								{ value: 'me', label: 'Я' },
+								{ value: 'others', label: 'Другие' },
+							]}
+						/>
+					) : null}
+					<Button
+						variant="default"
+						onClick={() => void requestTransactionExport(filters)}
+					>
+						Экспорт CSV
+					</Button>
 				</Stack>
 				<SegmentedControl
 					value={view}

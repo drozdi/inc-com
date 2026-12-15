@@ -2,6 +2,7 @@ import {
 	useAccountAddUser,
 	useAccountRemoveUser,
 } from '@/entities/account';
+import { useStoreUserProfile } from '@/entities/user';
 import type { IAccountParticipant } from '@/entities/account';
 import {
 	ActionIcon,
@@ -17,6 +18,7 @@ import { TbTrash } from 'react-icons/tb';
 interface AccountParticipantsPanelProps {
 	accountId: number;
 	participants: IAccountParticipant[];
+	isMaster?: boolean;
 }
 
 function formatParticipantLabel(participant: IAccountParticipant): string {
@@ -28,7 +30,9 @@ function formatParticipantLabel(participant: IAccountParticipant): string {
 export function AccountParticipantsPanel({
 	accountId,
 	participants,
+	isMaster = true,
 }: AccountParticipantsPanelProps) {
+	const { userData } = useStoreUserProfile();
 	const addMutation = useAccountAddUser();
 	const removeMutation = useAccountRemoveUser();
 
@@ -63,14 +67,17 @@ export function AccountParticipantsPanel({
 				participants.map((participant) => (
 					<Group key={participant.id} justify="space-between">
 						<Text>{formatParticipantLabel(participant)}</Text>
-						<ActionIcon
-							color="red"
-							variant="subtle"
-							onClick={() => handleRemove(participant.id)}
-							loading={removeMutation.isPending}
-						>
-							<TbTrash />
-						</ActionIcon>
+						{isMaster ? (
+							<ActionIcon
+								color="red"
+								variant="subtle"
+								aria-label="Удалить участника"
+								onClick={() => handleRemove(participant.id)}
+								loading={removeMutation.isPending}
+							>
+								<TbTrash />
+							</ActionIcon>
+						) : null}
 					</Group>
 				))
 			) : (
@@ -78,6 +85,7 @@ export function AccountParticipantsPanel({
 					Участников пока нет
 				</Text>
 			)}
+			{isMaster ? (
 			<form onSubmit={form.onSubmit(handleAdd)}>
 				<Group align="flex-end">
 					<TextInput
@@ -91,6 +99,16 @@ export function AccountParticipantsPanel({
 					</Button>
 				</Group>
 			</form>
+			) : userData?.id ? (
+				<Button
+					color="red"
+					variant="light"
+					onClick={() => handleRemove(userData.id)}
+					loading={removeMutation.isPending}
+				>
+					Покинуть счёт
+				</Button>
+			) : null}
 		</Stack>
 	);
 }

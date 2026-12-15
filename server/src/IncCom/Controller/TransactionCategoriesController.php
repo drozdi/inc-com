@@ -21,7 +21,7 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 
-#[Route('/api/accounts/{accountId}/categories', name: 'api_transaction_categories_', requirements: ['accountId' => '\d+'])]
+#[Route('/api/accounts/{accountId}/categories', name: 'api_inccom_transaction_categories_', requirements: ['accountId' => '\d+'])]
 class TransactionCategoriesController extends AbstractController
 {
     public function __construct(
@@ -163,6 +163,34 @@ class TransactionCategoriesController extends AbstractController
         ]);
     }
 
+    #[Route('/recent', name: 'recent', methods: ['GET'])]
+    public function recent(int $accountId, Request $request, #[CurrentUser] ?User $user): JsonResponse
+    {
+        if (!$user instanceof User) {
+            return $this->json(['error' => 'Unauthorized'], Response::HTTP_UNAUTHORIZED);
+        }
+        $account = $this->findAccountOr404($accountId);
+        $this->denyAccessUnlessGranted(AccountVoter::VIEW, $account);
+        $type = (string) $request->query->get('type', 'expense');
+        $rows = $this->incComManager->getEntityManager()->createQueryBuilder()
+            ->select('c.id AS id', 'c.label AS label', 'MAX(t.date) AS lastDate')
+            ->from(\IncCom\Entity\TransactionItem::class, 'item')
+            ->join('item.transaction', 't')
+            ->join('item.category', 'c')
+            ->where('t.account = :account')
+            ->andWhere('c.type = :type')
+            ->andWhere('c.isDefault = false')
+            ->groupBy('c.id', 'c.label')
+            ->orderBy('lastDate', 'DESC')
+            ->setMaxResults(5)
+            ->setParameter('account', $account)
+            ->setParameter('type', $type)
+            ->getQuery()
+            ->getArrayResult();
+
+        return $this->json(['items' => $rows]);
+    }
+
     #[Route('/{id}', name: 'update', methods: ['PUT', 'PATCH'], requirements: ['id' => '\d+'])]
     public function update(int $accountId, int $id, Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
@@ -189,20 +217,21 @@ class TransactionCategoriesController extends AbstractController
     }
 
     #[Route('/{id}', name: 'delete', methods: ['DELETE'], requirements: ['id' => '\d+'])]
-    public function remove(int $accountId, int $id, #[CurrentUser] ?User $user): JsonResponse
+    public function remove(int $accountId, int $id, Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
         if ($user === null) {
             return $this->json(['error' => 'Unauthorized'], Response::HTTP_UNAUTHORIZED);
         }
 
         $category = $this->findCategoryInAccountOr404($accountId, $id);
-        if ($category->isDefault()) {
-            return $this->json(['error' => 'Статью по умолчанию удалить нельзя'], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
         $this->denyAccessUnlessGranted(TransactionCategoryVoter::DELETE, $category);
 
         try {
-            $this->incComManager->deleteCategoryEntity($category);
+            $replaceWith = $request->query->get('replaceWith');
+            $this->incComManager->deleteCategoryEntity(
+                $category,
+                null !== $replaceWith && '' !== $replaceWith ? (int) $replaceWith : null,
+            );
         } catch (\LogicException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
@@ -249,13 +278,13 @@ class TransactionCategoriesController extends AbstractController
             $mapped['type'] = $data['type'];
         }
         if (array_key_exists('keywords', $data)) {
-            $mapped['keywords'] = is_string($data['keywords']) ? $data['keywords'] : null;
+            $mapped['keywords'] = $data['keywords'];
         }
         if (array_key_exists('alias', $data)) {
-            $mapped['alias'] = is_string($data['alias']) ? $data['alias'] : null;
+            $mapped['alias'] = $data['alias'];
         }
         if (array_key_exists('parentId', $data)) {
-            $mapped['parent_id'] = $data['parentId'] !== null ? (int) $data['parentId'] : null;
+            $mapped['parent_id'] = $data['parentId'];
         }
 
         return $mapped;
@@ -273,12 +302,12 @@ class TransactionCategoriesController extends AbstractController
             'order' => $category->getSort(),
             'accountId' => $category->getAccount()?->getId(),
             'createdById' => $category->getCreatedBy()?->getId(),
-            'createdAt' => $this->formatDateTime($category->getCreatedAt()),
-            'updatedAt' => $this->formatDateTime($category->getXTimestamp()),
+            'parentId' => $category->getParent()?->getId(),
             'keywords' => $category->getKeywords(),
             'alias' => $category->getAlias(),
-            'parentId' => $category->getParent()?->getId(),
             'isDefault' => $category->isDefault(),
+            'createdAt' => $this->formatDateTime($category->getCreatedAt()),
+            'updatedAt' => $this->formatDateTime($category->getXTimestamp()),
         ];
     }
 

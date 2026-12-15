@@ -19,6 +19,7 @@ export interface IAccount {
 	currency: string;
 	isMaster?: boolean;
 	participants?: IAccountParticipant[];
+	users?: IAccountParticipant[];
 }
 
 export interface IStoreAccount extends IStore<IAccount> {}

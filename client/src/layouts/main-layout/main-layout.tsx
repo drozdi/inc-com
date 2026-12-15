@@ -9,6 +9,7 @@ import {
 	AppShell,
 	Box,
 	Burger,
+	Button,
 	Container,
 	Divider,
 	Group,
@@ -16,7 +17,7 @@ import {
 } from '@mantine/core';
 import { useEffect, useMemo } from 'react';
 import { TbArrowBarLeft, TbArrowBarRight, TbArrowLeft } from 'react-icons/tb';
-import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ThemeBtn } from './components/theme-btn';
 import { useStoreTemplate } from '@/shared/stores/template';
 import { Template } from './store';
@@ -130,6 +131,29 @@ export function MainLayout() {
 					</Container>
 				</ScrollArea>
 			</AppShell.Main>
+			{breakpoint ? (
+				<Group
+					justify="space-around"
+					hiddenFrom="sm"
+					style={{
+						position: 'fixed',
+						left: 0,
+						right: 0,
+						bottom: hasFooter ? 60 : 0,
+						zIndex: 5,
+						background: 'var(--mantine-color-body)',
+						borderTop: '1px solid var(--mantine-color-default-border)',
+						paddingBottom: 'env(safe-area-inset-bottom)',
+					}}
+					py={6}
+				>
+					<Button component={Link} to="/" variant="subtle" size="compact-sm">Обзор</Button>
+					<Button component={Link} to="/journal" variant="subtle" size="compact-sm">Журнал</Button>
+					<Button component={Link} to="/operation/new?type=expense" size="compact-sm">＋</Button>
+					<Button component={Link} to="/budget" variant="subtle" size="compact-sm">Бюджет</Button>
+					<Button component={Link} to="/settings" variant="subtle" size="compact-sm">Ещё</Button>
+				</Group>
+			) : null}
 			{hasFooter ? <AppShell.Footer
 				px="md"
 				style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}

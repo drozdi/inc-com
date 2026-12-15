@@ -2,7 +2,7 @@
 
 namespace IncCom\Controller;
 
-use IncCom\Service\FnsCredentialService;
+use IncCom\Service\FnsReceiptService;
 use Main\Entity\User;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -12,11 +12,11 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
-#[Route('/api/fns/auth', name: 'api_fns_auth_')]
+#[Route('/api/fns/auth', name: 'api_inccom_fns_auth_')]
 class FnsAuthController extends AbstractController
 {
     public function __construct(
-        private readonly FnsCredentialService $fnsCredentialService,
+        private readonly FnsReceiptService $fnsReceiptService,
     ) {
     }
 
@@ -29,7 +29,7 @@ class FnsAuthController extends AbstractController
 
         try {
             $payload = $request->toArray();
-            $this->fnsCredentialService->requestPhoneCode($user, (string) ($payload['phone'] ?? ''));
+            $this->fnsReceiptService->requestPhoneCode($user, (string) ($payload['phone'] ?? ''));
         } catch (BadRequestHttpException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
         } catch (\Throwable $e) {
@@ -48,7 +48,7 @@ class FnsAuthController extends AbstractController
 
         try {
             $payload = $request->toArray();
-            $this->fnsCredentialService->verifyPhoneCode(
+            $this->fnsReceiptService->verifyPhoneCode(
                 $user,
                 (string) ($payload['phone'] ?? ''),
                 (string) ($payload['code'] ?? ''),
@@ -59,6 +59,6 @@ class FnsAuthController extends AbstractController
             return $this->json(['error' => 'Ошибка ФНС: '.$e->getMessage()], Response::HTTP_BAD_GATEWAY);
         }
 
-        return $this->json($this->fnsCredentialService->serializeCredentialPublic($user));
+        return $this->json($this->fnsReceiptService->serializeCredentialPublic($user));
     }
 }

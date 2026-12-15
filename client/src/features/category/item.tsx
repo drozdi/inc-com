@@ -1,13 +1,15 @@
 import {
+	buildTransactionCategoriesQueryParams,
+	useTransactionCategoriesQuery,
 	useTransactionCategoryDelete,
 	useTransactionCategoryUpdate,
 } from '@/entities/transaction-category';
-import { useStoreUserProfile } from '@/entities/user';
 import { notification } from '@/shared/notification';
 import { getErrorMessage } from '@/shared/utils/error';
-import { ActionIcon, Badge, Group, TagsInput, Text, TextInput, Tooltip } from '@mantine/core';
+import { ActionIcon, Button, Group, Select, TagsInput, Text, TextInput } from '@mantine/core';
+import axios from 'axios';
 import { useState } from 'react';
-import { TbFileDots, TbFileLike, TbX } from 'react-icons/tb';
+import { TbFileLike, TbLock } from 'react-icons/tb';
 
 function splitKeywords(value: string | null | undefined): string[] {
 	return (value ?? '')
@@ -19,9 +21,13 @@ function splitKeywords(value: string | null | undefined): string[] {
 export function CategotyItem({ category }: { category: ICategory }) {
 	const updateMutation = useTransactionCategoryUpdate();
 	const deleteMutation = useTransactionCategoryDelete();
-	const { userData } = useStoreUserProfile();
 	const [isEdit, setEdit] = useState(false);
-	const isAction = category.owner_id === userData?.id;
+	const [replaceMode, setReplaceMode] = useState(false);
+	const [replaceWith, setReplaceWith] = useState<string | null>(null);
+	const others = useTransactionCategoriesQuery(
+		buildTransactionCategoriesQueryParams(category.account_id),
+		{ enabled: replaceMode && Boolean(category.account_id) },
+	);
 	const [label, setLabel] = useState(category.label);
 	const [alias, setAlias] = useState(category.alias ?? '');
 	const [keywords, setKeywords] = useState<string[]>(splitKeywords(category.keywords));
@@ -31,6 +37,7 @@ export function CategotyItem({ category }: { category: ICategory }) {
 		try {
 			await updateMutation.mutateAsync({
 				id: category.id,
+				account_id: category.account_id,
 				label: label.trim(),
 				alias,
 				keywords: keywords.join(', '),
@@ -41,21 +48,69 @@ export function CategotyItem({ category }: { category: ICategory }) {
 		}
 	}
 
-	async function handlerRemove(categoryToRemove: ICategory) {
+	async function handlerRemove(categoryToRemove: ICategory, nextReplace?: number) {
 		try {
-			await deleteMutation.mutateAsync(categoryToRemove.id);
+			await deleteMutation.mutateAsync(
+				nextReplace
+					? {
+							id: categoryToRemove.id,
+							replaceWith: nextReplace,
+							account_id: categoryToRemove.account_id,
+						}
+					: { id: categoryToRemove.id, account_id: categoryToRemove.account_id },
+			);
+			setReplaceMode(false);
 		} catch (error) {
+			if (axios.isAxiosError(error) && error.response?.status === 409) {
+				setReplaceMode(true);
+				notification.error('Статья используется', 'Выберите статью, куда перенести операции.');
+				return;
+			}
 			notification.error('Ошибка', getErrorMessage(error));
 		}
 	}
 
-	if (isEdit && isAction) {
+	if (category.isDefault) {
+		return (
+			<Group gap="xs">
+				<TbLock size={14} />
+				<Text size="xs">{category.label}</Text>
+			</Group>
+		);
+	}
+
+	if (replaceMode) {
+		return (
+			<Group wrap="nowrap" gap="xs">
+				<Select
+					placeholder="Перенести в…"
+					data={(others.data?.items ?? [])
+						.filter((item) => item.id !== category.id && item.type === category.type)
+						.map((item) => ({ value: String(item.id), label: item.label }))}
+					value={replaceWith}
+					onChange={setReplaceWith}
+					searchable
+					style={{ flex: 1 }}
+				/>
+				<Button
+					size="xs"
+					disabled={!replaceWith}
+					loading={deleteMutation.isPending}
+					onClick={() => void handlerRemove(category, Number(replaceWith))}
+				>
+					Перенести
+				</Button>
+			</Group>
+		);
+	}
+
+	if (isEdit) {
 		return (
 			<div style={{ flex: 1, minWidth: 0 }}>
 				<Group wrap="nowrap" gap="xs" align="center">
 					<TextInput
 						style={{ flex: 1 }}
-						placeholder="Название статьи"
+						placeholder="Название"
 						value={label}
 						onChange={({ target }) => setLabel(target.value)}
 						onKeyDown={(event) => {
@@ -86,50 +141,41 @@ export function CategotyItem({ category }: { category: ICategory }) {
 		);
 	}
 
+	const words = splitKeywords(category.keywords).join(', ');
+	const bank = category.alias?.trim() ?? '';
+	const line = `${category.label}${words ? ` (${words})` : ''}${bank ? ` "${bank}"` : ''}`;
+
 	return (
 		<div style={{ flex: 1, minWidth: 0 }}>
-			<Group wrap="nowrap" gap="sm">
-				<Text style={{ flex: 1 }}>{category.label}</Text>
-				<Text size="sm" c="dimmed" style={{ flex: 1 }}>
-					{category.alias || '—'}
+			<Group wrap="nowrap" gap="sm" justify="space-between">
+				<Text size="xs" style={{ flex: 1 }} lineClamp={1}>
+					{line}
 				</Text>
-				{isAction ? (
-					<Group gap={4} wrap="nowrap">
-						<Tooltip label="Изменить">
-							<ActionIcon
-								loading={isSaving}
-								color="yellow"
-								onClick={() => {
-									setLabel(category.label);
-									setAlias(category.alias ?? '');
-									setKeywords(splitKeywords(category.keywords));
-									setEdit(true);
-								}}
-							>
-								<TbFileDots />
-							</ActionIcon>
-						</Tooltip>
-						<Tooltip label="Удалить">
-							<ActionIcon
-								loading={isSaving}
-								color="red"
-								onClick={() => void handlerRemove(category)}
-							>
-								<TbX />
-							</ActionIcon>
-						</Tooltip>
-					</Group>
-				) : null}
-			</Group>
-			{splitKeywords(category.keywords).length > 0 ? (
-				<Group gap={6} mt={4}>
-					{splitKeywords(category.keywords).map((keyword) => (
-						<Badge key={keyword} variant="light" size="sm">
-							{keyword}
-						</Badge>
-					))}
+				<Group gap={4} wrap="nowrap">
+					<Button
+						size="compact-xs"
+						variant="subtle"
+						loading={isSaving}
+						onClick={() => {
+							setLabel(category.label);
+							setAlias(category.alias ?? '');
+							setKeywords(splitKeywords(category.keywords));
+							setEdit(true);
+						}}
+					>
+						Изменить
+					</Button>
+					<Button
+						size="compact-xs"
+						variant="subtle"
+						color="red"
+						loading={isSaving}
+						onClick={() => void handlerRemove(category)}
+					>
+						Удалить
+					</Button>
 				</Group>
-			) : null}
+			</Group>
 		</div>
 	);
 }

@@ -283,13 +283,19 @@ export async function requestCategoryDelete(
 
 	id: ICategory['id'],
 
+	replaceWith?: number,
+
+	accountId?: number,
+
 ): Promise<IResponse<ICategory>> {
 
-	const accountId = await resolveAccountId(id);
+	const resolvedAccountId = await resolveAccountId(id, accountId);
 
 	const existing = await requestCategoryRead(id);
 
-	await api.delete(`/accounts/${accountId}/categories/${id}`);
+	await api.delete(`/accounts/${resolvedAccountId}/categories/${id}`, {
+		params: replaceWith ? { replaceWith } : undefined,
+	});
 
 	return existing;
 

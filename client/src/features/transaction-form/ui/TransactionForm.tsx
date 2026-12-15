@@ -8,6 +8,7 @@ import {
 	type TransactionType,
 } from '@/entities/transaction';
 import { useTransactionCategoriesQuery } from '@/entities/transaction-category';
+import { requestTransactionDelete } from '@/entities/transaction';
 import {
 	useFnsCredentialsQuery,
 	useFnsReceiptApplyStored,
@@ -32,6 +33,7 @@ import {
 	willBalanceGoNegative,
 } from '@/shared/lib/negative-balance';
 import type { OperationDraft } from '@/shared/lib/transaction-url';
+import { api } from '@/shared/api';
 import { notification } from '@/shared/notification';
 import { getErrorMessage } from '@/shared/utils/error';
 import { formatBalance } from '@/shared/utils/number-format';
@@ -39,7 +41,6 @@ import {
 	Alert,
 	Button,
 	Code,
-	Collapse,
 	Group,
 	Modal,
 	NumberInput,
@@ -48,13 +49,17 @@ import {
 	Stack,
 	Text,
 	TextInput,
+	TreeSelect,
 } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
+import { useQuery } from '@tanstack/react-query';
 import { DateTimePicker } from '@mantine/dates';
 import dayjs from 'dayjs';
 import { isNotEmpty, useForm } from '@mantine/form';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { Template } from '@/layouts';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { buildCategoryTree } from '../lib/category-tree';
+import { uniqueByValue } from '@/shared/lib/unique-by-value';
 import { TransactionItemsEditor } from './TransactionItemsEditor';
 import classes from './transaction-form.module.css';
 
@@ -119,7 +124,9 @@ export function TransactionForm({
 	const [receiptJson, setReceiptJson] = useState<Record<string, unknown> | null>(null);
 	const [receiptOpened, setReceiptOpened] = useState(false);
 	const [receiptOpen, setReceiptOpen] = useState(searchParams.get('scan') === '1');
-	const [itemsOpen, setItemsOpen] = useState<boolean | null>(null);
+	const [requisitesOpen, setRequisitesOpen] = useState(false);
+	const [itemsOpen, setItemsOpen] = useState(false);
+	const navigate = useNavigate();
 	const isExpense = type === 'expense';
 
 	const form = useForm<TransactionFormValues>({
@@ -146,7 +153,8 @@ export function TransactionForm({
 		},
 		validate: {
 			accountId: isNotEmpty('Выберите счёт'),
-			categoryId: (value) => (value ? null : 'Выберите статью'),
+			categoryId: (value, values) =>
+				values.type === 'expense' || value ? null : 'Выберите статью',
 			date: (value) => (value ? null : 'Укажите дату'),
 			amount: (value) => (Number(value) > 0 ? null : 'Укажите сумму'),
 		},
@@ -173,7 +181,7 @@ export function TransactionForm({
 	const accountTypes = useEnumsTypeAccount();
 	const { data: categoriesData, isFetching: isCategoriesFetching } =
 		useTransactionCategoriesQuery(
-		{ accountId, limit: 100, offset: 0 },
+		{ accountId, limit: 2000, offset: 0 },
 		{ enabled: accountId > 0 },
 	);
 	const { data: transactionData } = useTransactionQuery(id);
@@ -194,16 +202,41 @@ export function TransactionForm({
 		[accountsData?.items, accountTypes.findLabelByCode],
 	);
 
+	const recentQuery = useQuery({
+		queryKey: ['categories-recent', accountId, type],
+		enabled: accountId > 0,
+		queryFn: async () => {
+			const res = await api.get<{ items: Array<{ id: number; label: string }> }>(
+				`/accounts/${accountId}/categories/recent`,
+				{ params: { type } },
+			);
+			return res.data.items ?? [];
+		},
+	});
+
 	const categoryOptions = useMemo(
 		() =>
-			(categoriesData?.items ?? [])
-				.filter((category) => category.type === type)
-				.sort((a, b) => a.sort - b.sort || a.label.localeCompare(b.label))
-				.map((category) => ({
-					value: String(category.id),
-					label: category.label,
-				})),
+			uniqueByValue(
+				(categoriesData?.items ?? [])
+					.filter((category) => category.type === type)
+					.map((category) => ({
+						value: String(category.id),
+						label: category.label,
+						keywords: category.keywords,
+						isDefault: category.isDefault,
+						parentId: category.parentId,
+						sort: category.sort,
+					})),
+			),
 		[categoriesData?.items, type],
+	);
+	const categoryTree = useMemo(() => buildCategoryTree(categoryOptions), [categoryOptions]);
+	const visibleRecent = useMemo(
+		() =>
+			(recentQuery.data ?? [])
+				.filter((item) => categoryOptions.some((option) => option.value === String(item.id)))
+				.map((item) => ({ value: String(item.id), label: item.label })),
+		[categoryOptions, recentQuery.data],
 	);
 
 	useEffect(() => {
@@ -268,6 +301,10 @@ export function TransactionForm({
 				})),
 			});
 			setReceiptJson(transactionData.receiptJson ?? null);
+			setItemsOpen(transactionData.items.length > 0);
+			if (transactionData.hasReceipt || transactionData.fn) {
+				setReceiptOpen(true);
+			}
 			return;
 		}
 
@@ -331,6 +368,31 @@ export function TransactionForm({
 		};
 	}
 
+	function categoryIdForReceiptName(name: string): number | undefined {
+		const haystack = name.toLowerCase();
+		let best: { id: number; length: number } | null = null;
+		for (const category of categoriesData?.items ?? []) {
+			if (category.type !== type || category.isDefault) {
+				continue;
+			}
+			const words = (category.keywords ?? '')
+				.split(/[,;\n]/)
+				.map((word) => word.trim().toLowerCase())
+				.filter(Boolean);
+			for (const word of words) {
+				if (haystack.includes(word) && (best === null || word.length > best.length)) {
+					best = { id: category.id, length: word.length };
+				}
+			}
+		}
+		if (best) {
+			return best.id;
+		}
+		return (categoriesData?.items ?? []).find(
+			(category) => category.type === type && category.isDefault,
+		)?.id;
+	}
+
 	function applyReceiptItems(
 		items: Array<{
 			itemId: number;
@@ -348,7 +410,7 @@ export function TransactionForm({
 					itemId: item.itemId,
 					name: item.itemName,
 					itemName: item.itemName,
-					categoryId: item.categoryId,
+					categoryId: item.categoryId ?? categoryIdForReceiptName(item.itemName),
 					source: 'receipt' as const,
 					quantity: item.quantity,
 					price: item.price,
@@ -443,7 +505,7 @@ export function TransactionForm({
 		return payload;
 	}
 
-	async function handleSubmit(values: TransactionFormValues) {
+	async function handleSubmit(values: TransactionFormValues, stay = false) {
 		const payload = buildPayload(values);
 
 		if (isExpense) {
@@ -487,9 +549,27 @@ export function TransactionForm({
 				? await updateMutation.mutateAsync({ id, ...payload })
 				: await createMutation.mutateAsync(payload);
 
-			notification.success(
-				id ? 'Операция сохранена' : 'Операция сохранена',
-			);
+			if (id) {
+				notification.success('Операция сохранена');
+			} else if (!stay && result.id) {
+				notifications.show({
+					title: type === 'income' ? 'Доход сохранён' : 'Расход сохранён',
+					message: 'Отменить',
+					color: 'green',
+					autoClose: 8000,
+					onClick: () => {
+						void requestTransactionDelete(result.id);
+					},
+				});
+			}
+			if (stay) {
+				form.setFieldValue('amount', 0);
+				form.setFieldValue('comment', '');
+				form.setFieldValue('items', []);
+				setItemsOpen(false);
+				setReceiptOpen(false);
+				return;
+			}
 			onSuccess?.(result);
 		} catch (e: unknown) {
 			const error = getErrorMessage(e, 'Не удалось сохранить операцию');
@@ -507,35 +587,27 @@ export function TransactionForm({
 		form.values.amount,
 		form.values.items,
 	);
-	const showDiscrepancy =
-		isExpense && form.values.items.length > 0 && Math.abs(amountDiscrepancy) >= 0.01;
-
 	const accountIdProps = form.getInputProps('accountId');
 	const categoryIdProps = form.getInputProps('categoryId');
-
-	const currency = (accountsData?.items ?? []).find(
-		(account) => String(account.id) === form.values.accountId,
-	)?.currency;
-
-	const amountField = (
-		<NumberInput
-			label="Сумма"
-			decimalScale={2}
-			min={0}
-			size="lg"
-			data-autofocus
-			rightSection={currency || undefined}
-			rightSectionWidth={currency ? 56 : undefined}
-			{...form.getInputProps('amount')}
-			required
-			w="100%"
-			styles={{ input: { fontVariantNumeric: 'tabular-nums' } }}
-		/>
-	);
+	const currencyLabel =
+		(accountsData?.items ?? []).find((account) => String(account.id) === form.values.accountId)
+			?.currency || '₽';
+	const receiptStatus = hasReceipt ? 'позиции загружены' : form.values.fn ? 'QR прочитан' : 'нет чека';
 
 	const operationFields = (
-		<Stack gap="sm">
-			{amountField}
+		<Stack gap="xs">
+			<NumberInput
+				label="Сумма"
+				size="lg"
+				decimalScale={2}
+				min={0}
+				{...form.getInputProps('amount')}
+				required
+				w="100%"
+				data-autofocus
+				rightSection={<Text size="sm">{currencyLabel}</Text>}
+				rightSectionWidth={48}
+			/>
 			<Select
 				label="Счёт"
 				data={accountOptions}
@@ -555,12 +627,28 @@ export function TransactionForm({
 				nothingFoundMessage="Счета не найдены"
 				w="100%"
 			/>
-			<Select
+			{visibleRecent.length > 0 ? (
+				<Group gap={4}>
+					{visibleRecent.map((item) => (
+						<Button
+							key={item.value}
+							type="button"
+							size="compact-xs"
+							variant={form.values.categoryId === item.value ? 'light' : 'default'}
+							onClick={() => form.setFieldValue('categoryId', item.value)}
+						>
+							{item.label}
+						</Button>
+					))}
+				</Group>
+			) : null}
+			<TreeSelect
 				label="Статья"
-				data={categoryOptions}
+				data={categoryTree}
 				key={`category-${accountId}`}
 				{...categoryIdProps}
 				searchable
+				allowDeselect={false}
 				required
 				disabled={accountId <= 0}
 				placeholder={accountId <= 0 ? 'Сначала выберите счёт' : 'Без категории'}
@@ -572,135 +660,188 @@ export function TransactionForm({
 				{...form.getInputProps('date')}
 				onChange={(value) => {
 					const parsed = value ? dayjs(value) : null;
-					form.setFieldValue(
-						'date',
-						parsed?.isValid() ? parsed.toDate() : null,
-					);
+					form.setFieldValue('date', parsed?.isValid() ? parsed.toDate() : null);
 				}}
 				required
 				w="100%"
 			/>
-			{showDiscrepancy ? (
-				<Alert color="yellow" py={6}>
-					Сумма позиций {formatBalance(lineTotal)} · введено{' '}
-					{formatBalance(Number(form.values.amount) || 0)}. Расхождение{' '}
-					{formatBalance(amountDiscrepancy)} — в учёт пойдёт введённая сумма
-				</Alert>
+			<Group gap="xs">
+				<Button type="button" size="xs" variant="light" onClick={() => form.setFieldValue('date', new Date())}>
+					Сегодня
+				</Button>
+				<Button
+					type="button"
+					size="xs"
+					variant="default"
+					onClick={() => {
+						const yesterday = new Date();
+						yesterday.setDate(yesterday.getDate() - 1);
+						form.setFieldValue('date', yesterday);
+					}}
+				>
+					Вчера
+				</Button>
+			</Group>
+			<TextInput label="Комментарий" {...form.getInputProps('comment')} w="100%" />
+			{isExpense && form.values.items.length > 0 && amountDiscrepancy !== 0 ? (
+				<Text size="sm" c="yellow.8">
+					Сумма позиций {formatBalance(lineTotal)} · введено {formatBalance(Number(form.values.amount) || 0)}.
+					Расхождение {formatBalance(amountDiscrepancy)} — в учёт пойдёт введённая сумма.
+				</Text>
 			) : null}
 		</Stack>
 	);
 
-	const receiptFields = (
+	const receiptFields = receiptOpen ? (
 		<Stack gap="xs">
+			<Group justify="space-between">
+				<Text fw={600} size="sm">Чек · {receiptStatus}</Text>
+				<Button type="button" variant="subtle" size="compact-sm" onClick={() => setReceiptOpen(false)}>
+					Свернуть
+				</Button>
+			</Group>
+			<Group gap="xs" wrap="wrap">
+				<Button type="button" size="sm" variant="light" onClick={() => setQrOpened(true)}>
+					Сканировать QR
+				</Button>
+				<Button
+					type="button"
+					size="sm"
+					variant="light"
+					onClick={() => void handleCheckReceipt()}
+					loading={receiptLoading}
+					disabled={!fnsConfigured || hasReceipt}
+				>
+					Получить позиции из ФНС
+				</Button>
+				<Button
+					type="button"
+					size="sm"
+					variant="default"
+					onClick={() => setReceiptOpened(true)}
+					disabled={!hasReceipt}
+				>
+					Показать ответ ФНС
+				</Button>
+			</Group>
+			{!fnsConfigured ? (
+				<Text size="sm" c="dimmed">
+					Чтобы получать позиции, подтвердите телефон в{' '}
+					<Text span component={Link} to="/settings" c="blue">
+						настройках
+					</Text>
+					.
+				</Text>
+			) : null}
+			{hasReceipt ? (
+				<Alert color="green" py={6}>
+					Позиции загружены. Повторный запрос в ФНС недоступен.
+				</Alert>
+			) : null}
 			<Button
 				type="button"
 				variant="subtle"
 				size="compact-sm"
-				onClick={() => setReceiptOpen((open) => !open)}
 				px={0}
+				onClick={() => setRequisitesOpen((opened) => !opened)}
 			>
-				{receiptOpen ? 'Чек ▾' : 'Чек ▸'}
-				{' · '}
-				{hasReceipt ? 'позиции загружены' : form.values.fn ? 'QR прочитан' : 'нет чека'}
+				{requisitesOpen ? 'Скрыть реквизиты чека' : 'Реквизиты чека'}
 			</Button>
-			<Collapse expanded={receiptOpen}>
-				<Stack gap="xs">
-					<Group gap="xs">
-						<Button type="button" size="sm" variant="light" onClick={() => setQrOpened(true)}>
-							Сканировать QR
-						</Button>
-						<Button
-							type="button"
-							size="sm"
-							variant="light"
-							onClick={() => void handleCheckReceipt()}
-							loading={receiptLoading}
-							disabled={!fnsConfigured || hasReceipt}
-						>
-							Получить позиции из ФНС
-						</Button>
-						<Button
-							type="button"
-							size="sm"
-							variant="default"
-							onClick={() => setReceiptOpened(true)}
-							disabled={!hasReceipt}
-						>
-							Показать ответ ФНС
-						</Button>
-					</Group>
-					{!fnsConfigured ? (
-						<Text size="sm" c="dimmed">
-							Подтвердите телефон в{' '}
-							<Text span component={Link} to="/settings" c="blue">
-								Настройках
-							</Text>
-							.
-						</Text>
-					) : null}
-					{hasReceipt ? (
-						<Alert color="green" py={6}>
-							Чек уже загружен, повторный запрос в ФНС недоступен
-						</Alert>
-					) : null}
-					<SimpleGrid cols={2} spacing="xs">
-						<TextInput label="ФН" {...form.getInputProps('fn')} />
-						<TextInput label="ФП" {...form.getInputProps('fp')} />
-						<TextInput label="ФД" {...form.getInputProps('fd')} />
-						<TextInput
-							label="MCC"
-							placeholder="Код категории мерчанта"
-							{...form.getInputProps('mcc')}
-						/>
-					</SimpleGrid>
-				</Stack>
-			</Collapse>
+			{requisitesOpen ? (
+				<SimpleGrid cols={2} spacing="xs">
+					<TextInput label="ФН" {...form.getInputProps('fn')} />
+					<TextInput label="ФП" {...form.getInputProps('fp')} />
+					<TextInput label="ФД" {...form.getInputProps('fd')} />
+					<TextInput
+						label="MCC"
+						placeholder="Код категории мерчанта"
+						{...form.getInputProps('mcc')}
+					/>
+				</SimpleGrid>
+			) : null}
 		</Stack>
+	) : (
+		<Group gap="xs" justify="space-between">
+			<Button type="button" variant="subtle" px={0} onClick={() => setReceiptOpen(true)}>
+				Чек ▸ {receiptStatus}
+			</Button>
+			{hasReceipt || form.values.fn ? (
+				<Button
+					type="button"
+					variant="light"
+					size="compact-sm"
+					onClick={() => {
+						if (hasReceipt) {
+							setReceiptOpened(true);
+							return;
+						}
+						setReceiptOpen(true);
+					}}
+				>
+					Посмотреть чек
+				</Button>
+			) : (
+				<Button type="button" variant="light" size="compact-sm" onClick={() => setQrOpened(true)}>
+					Сканировать
+				</Button>
+			)}
+		</Group>
 	);
 
 	return (
 		<>
-			<form id="transaction-form" className={classes['form']} onSubmit={form.onSubmit(handleSubmit)}>
+			<form id="transaction-form" className={classes['form']} onSubmit={form.onSubmit((values) => handleSubmit(values))}>
 				<Stack maw={640}>
 					{operationFields}
-					<TextInput label="Комментарий" {...form.getInputProps('comment')} w="100%" />
 					{isExpense ? receiptFields : null}
 					{isExpense ? (
-						<Stack gap="xs">
-							<Button
-								type="button"
-								variant="subtle"
-								size="compact-sm"
-								onClick={() =>
-									setItemsOpen(!(itemsOpen ?? form.values.items.length > 0))
-								}
-								px={0}
-							>
-								{(itemsOpen ?? form.values.items.length > 0)
-									? 'Состав покупки ▾'
-									: 'Состав покупки ▸'}
-								{form.values.items.length > 0
-									? ` · ${form.values.items.length}`
-									: ''}
-							</Button>
-							<Collapse expanded={itemsOpen ?? form.values.items.length > 0}>
+						itemsOpen ? (
+							<Stack gap="xs">
+								<Group justify="space-between">
+									<Text fw={600} size="sm">Состав покупки</Text>
+									<Button type="button" variant="subtle" size="compact-sm" onClick={() => setItemsOpen(false)}>
+										Свернуть
+									</Button>
+								</Group>
 								<TransactionItemsEditor
 									items={form.values.items}
 									categories={categoryOptions}
 									accountId={accountId}
 									onChange={(items) => form.setFieldValue('items', items)}
+									onApplyTotal={(total) => form.setFieldValue('amount', total)}
 									disabled={loading}
 								/>
-							</Collapse>
-						</Stack>
+							</Stack>
+						) : (
+							<Button type="button" variant="subtle" px={0} onClick={() => setItemsOpen(true)}>
+								Состав покупки ▸
+							</Button>
+						)
 					) : null}
+					<Group>
+						<Button type="submit" loading={loading} color="green">
+							Сохранить
+						</Button>
+						{!id ? (
+							<Button
+								type="button"
+								variant="light"
+								loading={loading}
+								onClick={() => {
+									form.onSubmit((values) => {
+										void handleSubmit(values, true);
+									})();
+								}}
+							>
+								Сохранить и добавить ещё
+							</Button>
+						) : null}
+						<Button type="button" variant="default" onClick={() => navigate(-1)}>
+							Отмена
+						</Button>
+					</Group>
 				</Stack>
 			</form>
-			<Template.Footer>
-				<Button type="submit" form="transaction-form" size="sm" loading={loading} color="green">
-					Сохранить
-				</Button>
-			</Template.Footer>
 			<QrScannerModal
 				opened={qrOpened}
 				onClose={() => setQrOpened(false)}

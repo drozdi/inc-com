@@ -14,83 +14,46 @@ final class ReceiptJsonParser
      */
     public function extractItems(array $receipt): array
     {
-        $best = [];
-        foreach ($this->candidateLists($this->unwrap($receipt)) as $rows) {
-            $parsed = [];
-            foreach ($rows as $row) {
-                if (!is_array($row)) {
-                    continue;
-                }
-                $item = $this->parseRow($row);
-                if (null !== $item) {
-                    $parsed[] = $item;
-                }
-            }
-            if (count($parsed) > count($best)) {
-                $best = $parsed;
-            }
-        }
+        $rawItems = $this->locateItemsArray($receipt);
+        $result = [];
 
-        return $best;
-    }
-
-    /**
-     * @param array<string, mixed> $node
-     *
-     * @return list<list<mixed>>
-     */
-    private function candidateLists(array $node): array
-    {
-        $found = [];
-        foreach ($node as $value) {
-            $value = $this->unwrap($value);
-            if (!is_array($value)) {
+        foreach ($rawItems as $row) {
+            if (!is_array($row)) {
                 continue;
             }
-            if ($this->looksLikeItemList($value)) {
-                $found[] = array_values($value);
-            }
-            $found = [...$found, ...$this->candidateLists($value)];
-        }
-
-        return $found;
-    }
-
-    private function looksLikeItemList(array $value): bool
-    {
-        if ($value === []) {
-            return false;
-        }
-        $rows = array_is_list($value) ? $value : array_values($value);
-        $hits = 0;
-        foreach ($rows as $row) {
-            if (is_array($row) && $this->rowName($row) !== '') {
-                ++$hits;
+            $parsed = $this->parseRow($row);
+            if (null !== $parsed) {
+                $result[] = $parsed;
             }
         }
 
-        return $hits > 0;
+        return $result;
     }
 
     /**
-     * @return array<string, mixed>|mixed
+     * @param array<string, mixed> $receipt
+     *
+     * @return list<mixed>
      */
-    private function unwrap(mixed $value): mixed
+    private function locateItemsArray(array $receipt): array
     {
-        if (!is_string($value)) {
-            return $value;
-        }
-        $trimmed = trim($value);
-        if ($trimmed === '' || ($trimmed[0] !== '{' && $trimmed[0] !== '[')) {
-            return $value;
-        }
-        try {
-            $decoded = json_decode($trimmed, true, 512, JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            return $value;
+        $candidates = [
+            $receipt['items'] ?? null,
+            $receipt['content']['items'] ?? null,
+            $receipt['ticket']['items'] ?? null,
+            $receipt['ticket']['content']['items'] ?? null,
+            $receipt['document']['receipt']['items'] ?? null,
+            $receipt['ticket']['document']['receipt']['items'] ?? null,
+            $receipt['operation']['items'] ?? null,
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (is_array($candidate) && array_is_list($candidate)) {
+                return $candidate;
+            }
         }
 
-        return is_array($decoded) ? $decoded : $value;
+        return [];
     }
 
     /**
@@ -100,7 +63,7 @@ final class ReceiptJsonParser
      */
     private function parseRow(array $row): ?array
     {
-        $name = $this->rowName($row);
+        $name = trim((string) ($row['name'] ?? $row['productName'] ?? $row['title'] ?? $row['text'] ?? ''));
         if ('' === $name) {
             return null;
         }
@@ -133,21 +96,6 @@ final class ReceiptJsonParser
             'quantity' => $quantity,
             'price' => $price,
         ];
-    }
-
-    /**
-     * @param array<string, mixed> $row
-     */
-    private function rowName(array $row): string
-    {
-        foreach (['name', 'productName', 'title', 'text', 'label', 'goodName', 'item'] as $key) {
-            $value = $row[$key] ?? null;
-            if (is_string($value) && '' !== trim($value)) {
-                return trim($value);
-            }
-        }
-
-        return '';
     }
 
     private function toDecimalQuantity(mixed $value): string

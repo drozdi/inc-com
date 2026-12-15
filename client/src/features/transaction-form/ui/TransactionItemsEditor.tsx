@@ -1,43 +1,39 @@
 import { useItemsQuery } from '@/entities/item';
-import { api } from '@/shared/api';
 import type { ITransactionCreateItem } from '@/entities/transaction';
 import { formatBalance } from '@/shared/utils/number-format';
 import {
 	ActionIcon,
 	Box,
 	Button,
+	Combobox,
 	Group,
 	NumberInput,
-	Select,
-	SimpleGrid,
 	Stack,
 	Text,
 	TextInput,
+	TreeSelect,
+	useCombobox,
+	type TreeNodeData,
 } from '@mantine/core';
 import { keepPreviousData } from '@tanstack/react-query';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import { FiPlus, FiTrash2 } from 'react-icons/fi';
-
-interface CategoryOption {
-	value: string;
-	label: string;
-}
+import { buildCategoryTree, type ArticleOption } from '../lib/category-tree';
 
 interface TransactionItemsEditorProps {
 	items: ITransactionCreateItem[];
 	onChange: (items: ITransactionCreateItem[]) => void;
-	categories?: CategoryOption[];
+	categories?: ArticleOption[];
 	accountId?: number;
 	disabled?: boolean;
+	onApplyTotal?: (total: number) => void;
 }
 
 interface TransactionItemRowProps {
 	item: ITransactionCreateItem;
-	search: string;
-	categories: CategoryOption[];
-	accountId?: number;
+	categories: ArticleOption[];
+	categoryTree: TreeNodeData[];
 	disabled: boolean;
-	onSearchChange: (value: string) => void;
 	onUpdate: (patch: Partial<ITransactionCreateItem>) => void;
 	onRemove: () => void;
 }
@@ -60,184 +56,179 @@ function catalogLabel(item: { name: string; unit: string | null }): string {
 	return item.unit ? `${item.name} (${item.unit})` : item.name;
 }
 
-function draftName(item: ITransactionCreateItem): string {
-	return item.itemName?.trim() || item.name?.trim() || '';
+function keywordsOf(category: ArticleOption | undefined): string[] {
+	return (category?.keywords ?? '')
+		.split(/[,;\n]+/)
+		.map((part) => part.trim().toLowerCase())
+		.filter(Boolean);
 }
 
-async function suggestCategory(
-	accountId: number | undefined,
-	name: string,
-	onUpdate: (patch: Partial<ITransactionCreateItem>) => void,
-) {
-	const productName = name.replace(/\s*\([^)]*\)\s*$/, '').trim();
-	if (!accountId || !productName) {
-		return;
+function matchesArticle(name: string, category: ArticleOption | undefined): boolean {
+	const keywords = keywordsOf(category);
+	if (!keywords.length) {
+		return true;
 	}
-	const response = await api.get<{ categoryId: number }>(
-		`/accounts/${accountId}/categories/suggest`,
-		{ params: { name: productName } },
-	);
-	if (response.data.categoryId > 0) {
-		onUpdate({ categoryId: response.data.categoryId });
-	}
+	const haystack = name.toLowerCase();
+	return keywords.some((keyword) => haystack.includes(keyword));
+}
+
+function draftName(item: ITransactionCreateItem): string {
+	return item.itemName ?? item.name ?? '';
 }
 
 function TransactionItemRow({
 	item,
-	search,
 	categories,
-	accountId,
+	categoryTree,
 	disabled,
-	onSearchChange,
 	onUpdate,
 	onRemove,
 }: TransactionItemRowProps) {
+	const combobox = useCombobox({
+		onDropdownClose: () => combobox.resetSelectedOption(),
+	});
+	const category = categories.find((option) => option.value === String(item.categoryId ?? ''));
+	const search = draftName(item);
 	const trimmedSearch = search.trim();
+
 	const listParams = useMemo(
 		() => ({
 			limit: 100,
 			offset: 0,
-			...(accountId ? { account: accountId } : {}),
-			...(item.categoryId ? { category: item.categoryId } : {}),
 			...(trimmedSearch ? { search: trimmedSearch } : {}),
 		}),
-		[accountId, item.categoryId, trimmedSearch],
+		[trimmedSearch],
 	);
 	const { data: itemsData } = useItemsQuery(listParams, {
+		enabled: Boolean(category),
 		placeholderData: keepPreviousData,
 	});
 
-	const itemOptions = useMemo(() => {
-		const options = (itemsData?.items ?? []).map((catalogItem) => ({
-			value: String(catalogItem.id),
-			label: catalogLabel(catalogItem),
-		}));
-		const pendingName = draftName(item);
-		if (!item.itemId && pendingName) {
-			options.unshift({ value: `name:${pendingName}`, label: `${pendingName} (новый)` });
+	const suggestions = useMemo(() => {
+		if (!category) {
+			return [];
 		}
-		if (item.itemId && item.itemName && !options.some((option) => option.value === String(item.itemId))) {
-			options.push({ value: String(item.itemId), label: item.itemName });
-		}
-		return options;
-	}, [itemsData?.items, item]);
+		const query = trimmedSearch.toLowerCase();
+		const seen = new Set<number>();
+		return (itemsData?.items ?? []).filter((catalogItem) => {
+			if (seen.has(catalogItem.id) || !matchesArticle(catalogItem.name, category)) {
+				return false;
+			}
+			if (query && !catalogItem.name.toLowerCase().includes(query)) {
+				return false;
+			}
+			seen.add(catalogItem.id);
+			return true;
+		});
+	}, [category, itemsData?.items, trimmedSearch]);
 
-	const selectedLabel = item.itemId
-		? (itemOptions.find((option) => option.value === String(item.itemId))?.label ??
-			item.itemName)
-		: undefined;
-
-	function handleSearchChange(value: string) {
-		if (selectedLabel && value === selectedLabel) {
-			onSearchChange('');
-			return;
-		}
-		onSearchChange(value);
+	function commitName(value: string) {
+		onUpdate({ itemId: 0, name: value, itemName: value });
 	}
 
 	return (
-		<SimpleGrid
-			cols={{ base: 2, sm: 4 }}
-			spacing="sm"
-			verticalSpacing="xs"
-			style={{ alignItems: 'end' }}
-		>
-			<Select
-				label="Статья"
-				data={categories}
+		<Group wrap="nowrap" gap={4} align="center">
+			<TreeSelect
+				size="xs"
+				data={categoryTree}
 				value={item.categoryId ? String(item.categoryId) : null}
 				onChange={(value) => {
-					const category = categories.find((option) => option.value === value);
-					onUpdate({
-						categoryId: value ? Number(value) : undefined,
-						...(item.source !== 'receipt' && category && !draftName(item)
-							? { name: category.label, itemName: category.label }
-							: {}),
-					});
+					onUpdate({ categoryId: value ? Number(value) : undefined });
 				}}
-				placeholder="Выберите статью"
+				placeholder="Статья"
 				searchable
 				clearable
 				disabled={disabled}
-				style={{ gridColumn: '1 / -1' }}
+				nothingFoundMessage="Статьи не найдены"
+				style={{ flex: 1, minWidth: 0 }}
 			/>
-			<Box miw={0} style={{ gridColumn: '1 / -1' }}>
-				<Select
-					label="Товар"
-					description="Необязательно. Если выбрать, статья подставится сама"
-					data={itemOptions}
-					value={
-						item.itemId
-							? String(item.itemId)
-							: draftName(item)
-								? `name:${draftName(item)}`
-								: null
-					}
-					onChange={(value, option) => {
-						if (!value) {
-							onUpdate({ itemId: 0 });
+			<Box style={{ flex: 1.4, minWidth: 0 }}>
+				<Combobox
+					store={combobox}
+					onOptionSubmit={(value) => {
+						const catalogItem = suggestions.find((row) => String(row.id) === value);
+						if (!catalogItem) {
 							return;
 						}
-						if (value.startsWith('name:')) {
-							const name = value.slice(5);
-							onUpdate({ itemId: 0, name, itemName: name });
-							void suggestCategory(accountId, name, onUpdate);
-							return;
-						}
-						const name = option?.label ?? item.itemName ?? '';
 						onUpdate({
-							itemId: Number(value),
-							name,
-							itemName: name,
+							itemId: catalogItem.id,
+							name: catalogItem.name,
+							itemName: catalogItem.name,
 						});
-						void suggestCategory(accountId, name, onUpdate);
+						combobox.closeDropdown();
 					}}
-					onSearchChange={handleSearchChange}
-					clearable
-					placeholder="Товар не обязателен"
-					searchable
-					filter={({ options }) => options}
-					nothingFoundMessage="Товары не найдены"
-					disabled={disabled}
-				/>
+				>
+					<Combobox.Target>
+						<TextInput
+							size="xs"
+							placeholder="Товар"
+							value={search}
+							disabled={disabled}
+							onChange={(event) => {
+								commitName(event.currentTarget.value);
+								if (category) {
+									combobox.openDropdown();
+								}
+							}}
+							onFocus={() => {
+								if (category) {
+									combobox.openDropdown();
+								}
+							}}
+						/>
+					</Combobox.Target>
+					<Combobox.Dropdown>
+						<Combobox.Options>
+							{suggestions.length === 0 ? (
+								<Combobox.Empty>
+									{trimmedSearch
+										? 'Такого товара нет, он будет создан'
+										: 'Нет товаров по этой статье'}
+								</Combobox.Empty>
+							) : (
+								suggestions.map((catalogItem) => (
+									<Combobox.Option key={catalogItem.id} value={String(catalogItem.id)}>
+										{catalogLabel(catalogItem)}
+									</Combobox.Option>
+								))
+							)}
+						</Combobox.Options>
+					</Combobox.Dropdown>
+				</Combobox>
 			</Box>
 			<NumberInput
-				miw={0}
-				label="Кол-во"
+				size="xs"
+				w={72}
+				placeholder="Кол"
 				value={Number(item.quantity)}
 				onChange={(value) => onUpdate({ quantity: String(value ?? 0) })}
 				min={0}
 				decimalScale={3}
+				hideControls
 				disabled={disabled}
 			/>
 			<NumberInput
-				miw={0}
-				label="Цена"
+				size="xs"
+				w={88}
+				placeholder="Цена"
 				value={Number(item.price)}
 				onChange={(value) => onUpdate({ price: String(value ?? 0) })}
 				min={0}
 				decimalScale={2}
+				hideControls
 				disabled={disabled}
-			/>
-			<TextInput
-				miw={0}
-				label="Сумма"
-				value={formatBalance(lineAmount(item.quantity, item.price))}
-				readOnly
-				tabIndex={-1}
-				variant="filled"
 			/>
 			<ActionIcon
 				variant="subtle"
 				color="red"
+				size="sm"
 				onClick={onRemove}
 				disabled={disabled}
 				aria-label="Удалить позицию"
-				mb={4}
 			>
-				<FiTrash2 size={16} />
+				<FiTrash2 size={14} />
 			</ActionIcon>
-		</SimpleGrid>
+		</Group>
 	);
 }
 
@@ -245,10 +236,10 @@ export function TransactionItemsEditor({
 	items,
 	onChange,
 	categories = [],
-	accountId,
 	disabled = false,
+	onApplyTotal,
 }: TransactionItemsEditorProps) {
-	const [searches, setSearches] = useState<string[]>([]);
+	const categoryTree = useMemo(() => buildCategoryTree(categories), [categories]);
 	const rowIdsRef = useRef<string[]>([]);
 	const rowSeqRef = useRef(0);
 
@@ -271,34 +262,39 @@ export function TransactionItemsEditor({
 		onChange(items.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)));
 	}
 
-	function changeSearch(index: number, value: string) {
-		setSearches((current) => {
-			const next = Array.from({ length: items.length }, (_, itemIndex) => current[itemIndex] ?? '');
-			if (next[index] === value) {
-				return current;
-			}
-			next[index] = value;
-			return next;
-		});
-	}
-
 	function addItem() {
 		onChange([...items, emptyItem()]);
-		setSearches((current) => [...current.slice(0, items.length), '']);
 	}
 
 	function removeItem(index: number) {
 		rowIdsRef.current.splice(index, 1);
 		onChange(items.filter((_, itemIndex) => itemIndex !== index));
-		setSearches((current) => current.filter((_, itemIndex) => itemIndex !== index));
 	}
 
+	const total = items.reduce((sum, item) => sum + lineAmount(item.quantity, item.price), 0);
+
 	return (
-		<Stack gap="sm">
-			<Group justify="space-between">
-				<Text fw={500}>Позиции</Text>
+		<Stack gap={6}>
+			{items.length === 0 ? (
+				<Text size="xs" c="dimmed">
+					Без позиций расход запишется одной суммой по выбранной статье
+				</Text>
+			) : (
+				items.map((item, index) => (
+					<TransactionItemRow
+						key={rowKey(index)}
+						item={item}
+						categories={categories}
+						categoryTree={categoryTree}
+						disabled={disabled}
+						onUpdate={(patch) => updateItem(index, patch)}
+						onRemove={() => removeItem(index)}
+					/>
+				))
+			)}
+			<Group justify="space-between" align="center">
 				<Button
-					size="xs"
+					size="compact-xs"
 					variant="light"
 					leftSection={<FiPlus size={14} />}
 					onClick={addItem}
@@ -306,26 +302,17 @@ export function TransactionItemsEditor({
 				>
 					Добавить
 				</Button>
+				<Button
+					type="button"
+					variant="subtle"
+					size="compact-sm"
+					px={4}
+					disabled={disabled || !onApplyTotal}
+					onClick={() => onApplyTotal?.(total)}
+				>
+					Итого {formatBalance(total)}
+				</Button>
 			</Group>
-			{items.length === 0 ? (
-				<Text size="sm" c="dimmed">
-					Позиции не обязательны. Без них расход запишется одной суммой по выбранной статье
-				</Text>
-			) : (
-				items.map((item, index) => (
-					<TransactionItemRow
-						key={rowKey(index)}
-						item={item}
-						search={searches[index] ?? ''}
-						categories={categories}
-						accountId={accountId}
-						disabled={disabled}
-						onSearchChange={(value) => changeSearch(index, value)}
-						onUpdate={(patch) => updateItem(index, patch)}
-						onRemove={() => removeItem(index)}
-					/>
-				))
-			)}
 		</Stack>
 	);
 }
