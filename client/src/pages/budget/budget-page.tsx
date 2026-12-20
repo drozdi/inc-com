@@ -8,6 +8,7 @@ import {
 import { Template } from '@/layouts';
 import { Alert, Button, Group, NumberInput, Select, Stack, Switch, Table, Text } from '@mantine/core';
 import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 
 interface PlanLine {
 	categoryId: number;
@@ -21,14 +22,27 @@ export function BudgetPage() {
 		() => buildAccountSelectOptions(accounts.data?.items ?? [], types.findLabelByCode),
 		[accounts.data?.items, types.findLabelByCode],
 	);
-	const [accountId, setAccountId] = useState<string | null>(null);
-	const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
-	const [isPrivate, setPrivate] = useState(false);
+	const [searchParams, setSearchParams] = useSearchParams();
+	const accountId = searchParams.get('account');
+	const month = searchParams.get('month') ?? new Date().toISOString().slice(0, 7);
+	const isPrivate = searchParams.get('scope') === 'private';
+	function writeBudgetParams(patch: { account?: string | null; month?: string; scope?: string }) {
+		const next = new URLSearchParams(searchParams);
+		const account = patch.account === undefined ? accountId : patch.account;
+		const nextMonth = patch.month ?? month;
+		const scope = patch.scope ?? (isPrivate ? 'private' : 'shared');
+		if (account) next.set('account', account);
+		else next.delete('account');
+		next.set('month', nextMonth);
+		next.set('scope', scope);
+		setSearchParams(next, { replace: true });
+	}
 	const [effectiveFrom, setEffectiveFrom] = useState<string | null>(null);
 	const [amounts, setAmounts] = useState<Record<number, string>>({});
+	const [facts, setFacts] = useState<Record<number, string>>({});
 	const [message, setMessage] = useState<string | null>(null);
 	const categories = useTransactionCategoriesQuery(
-		{ accountId: Number(accountId) || 0, limit: 100, offset: 0 },
+		{ accountId: Number(accountId) || 0, limit: 2000, offset: 0 },
 		{ enabled: Number(accountId) > 0 },
 	);
 	const roots = (categories.data?.items ?? []).filter(
@@ -40,7 +54,11 @@ export function BudgetPage() {
 			return;
 		}
 		void api
-			.get<{ effectiveFrom: string | null; items: PlanLine[] }>('/budgets', {
+			.get<{
+				effectiveFrom: string | null;
+				items: PlanLine[];
+				facts: Array<{ categoryId: number; fact: string }>;
+			}>('/budgets', {
 				params: { accountId, month: `${month}-01`, private: isPrivate },
 			})
 			.then((response) => {
@@ -50,6 +68,11 @@ export function BudgetPage() {
 					next[item.categoryId] = item.plannedSum;
 				}
 				setAmounts(next);
+				const nextFacts: Record<number, string> = {};
+				for (const fact of response.data.facts ?? []) {
+					nextFacts[fact.categoryId] = fact.fact;
+				}
+				setFacts(nextFacts);
 			});
 	}, [accountId, month, isPrivate]);
 
@@ -81,7 +104,7 @@ export function BudgetPage() {
 					label="Счёт"
 					data={options}
 					value={accountId}
-					onChange={setAccountId}
+					onChange={(value) => writeBudgetParams({ account: value })}
 					renderOption={renderAccountSelectOption}
 					searchable
 				/>
@@ -89,12 +112,14 @@ export function BudgetPage() {
 					<input
 						type="month"
 						value={month}
-						onChange={(event) => setMonth(event.currentTarget.value)}
+						onChange={(event) => writeBudgetParams({ month: event.currentTarget.value })}
 					/>
 					<Switch
 						label="Личный бюджет"
 						checked={isPrivate}
-						onChange={(event) => setPrivate(event.currentTarget.checked)}
+						onChange={(event) =>
+							writeBudgetParams({ scope: event.currentTarget.checked ? 'private' : 'shared' })
+						}
 					/>
 				</Group>
 				<Text size="sm" c="dimmed">
@@ -106,12 +131,21 @@ export function BudgetPage() {
 						<Table.Tr>
 							<Table.Th>Статья</Table.Th>
 							<Table.Th>План</Table.Th>
+							<Table.Th>Факт</Table.Th>
 						</Table.Tr>
 					</Table.Thead>
 					<Table.Tbody>
 						{roots.map((category) => (
 							<Table.Tr key={category.id}>
-								<Table.Td>{category.label}</Table.Td>
+								<Table.Td>
+									<Text
+										component={Link}
+										to={`/journal?account=${accountId}&category=${category.id}&from=${month}-01`}
+										size="sm"
+									>
+										{category.label}
+									</Text>
+								</Table.Td>
 								<Table.Td>
 									<NumberInput
 										value={Number(amounts[category.id] || 0)}
@@ -124,6 +158,13 @@ export function BudgetPage() {
 										decimalScale={2}
 										min={0}
 									/>
+								</Table.Td>
+								<Table.Td>
+									{facts[category.id] ?? '0'}
+									{Number(facts[category.id] || 0) > Number(amounts[category.id] || 0) &&
+									Number(amounts[category.id] || 0) > 0
+										? ' ⚠'
+										: ''}
 								</Table.Td>
 							</Table.Tr>
 						))}

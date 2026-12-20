@@ -1,46 +1,41 @@
-import { useEnumsTypeCategory } from '@/entities/transaction-category';
 import { CategotyAdd } from '@/features/category/add';
 import { CategoryList } from '@/features/category/list';
+import { CategoryCopyModal } from '@/features/category-copy';
 import { Template } from '@/layouts';
-import { SegmentedControl } from '@mantine/core';
-import { useMemo, useState } from 'react';
+import { Button, SimpleGrid, Stack, Text } from '@mantine/core';
+import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
-const shortLabels: Record<string, string> = {
-	expense: 'Расход',
-	income: 'Доход',
-};
-
-export function CategoriesPage() {
+export function CategoriesPage({ embedded = false }: { embedded?: boolean }) {
 	const { id } = useParams();
-	const enumsTypeCategory = useEnumsTypeCategory();
-	const data = useMemo(
-		() =>
-			enumsTypeCategory.dataSelect
-				.filter((item) => !item.disabled && item.value !== 'transfer')
-				.map((item) => ({
-					...item,
-					label: shortLabels[item.value] ?? item.label,
-				})),
-		[enumsTypeCategory.dataSelect],
-	);
-	const [type, setType] = useState<string>(data[0]?.value as string);
+	const accountId = Number(id);
+	const [copyOpen, setCopyOpen] = useState(false);
 
 	return (
 		<>
-			<Template.Title>Статьи</Template.Title>
-			<Template slot="header">
-				<SegmentedControl
-					size="xs"
-					radius="xl"
-					color={type === 'income' ? 'teal' : 'red'}
-					data={data}
-					value={type}
-					onChange={setType}
-				/>
-			</Template>
-			<CategotyAdd mt="md" account_id={Number(id)} type={type} />
-			<CategoryList mt="md" account_id={Number(id)} type={type} />
+			{embedded ? null : <Template.Title>Статьи</Template.Title>}
+			<Stack gap="md">
+				<Button variant="default" w="fit-content" onClick={() => setCopyOpen(true)}>
+					Копировать на другой счёт
+				</Button>
+				<SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
+					<Stack gap="sm">
+						<Text fw={600}>Расходы</Text>
+						<CategotyAdd account_id={accountId} type="expense" />
+						<CategoryList account_id={accountId} type="expense" />
+					</Stack>
+					<Stack gap="sm">
+						<Text fw={600}>Доходы</Text>
+						<CategotyAdd account_id={accountId} type="income" />
+						<CategoryList account_id={accountId} type="income" />
+					</Stack>
+				</SimpleGrid>
+			</Stack>
+			<CategoryCopyModal
+				opened={copyOpen}
+				onClose={() => setCopyOpen(false)}
+				defaultSourceAccountId={accountId}
+			/>
 		</>
 	);
 }

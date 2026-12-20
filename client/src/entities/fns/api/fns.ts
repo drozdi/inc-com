@@ -30,8 +30,9 @@ export async function deleteFnsCredentials(): Promise<void> {
 }
 
 export interface FnsReceiptItem {
-	itemId: number;
-	itemName: string;
+	itemId?: number;
+	itemName?: string;
+	name?: string;
 	quantity: string;
 	price: string;
 	categoryId?: number;

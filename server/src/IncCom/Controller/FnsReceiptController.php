@@ -107,14 +107,14 @@ class FnsReceiptController extends AbstractController
         $this->denyAccessUnlessGranted(TransactionVoter::EDIT, $transaction);
 
         try {
-            $transaction = $this->fnsReceiptService->applyStoredReceiptItems($user, $transaction);
+            $items = $this->fnsReceiptService->applyStoredReceiptItems($user, $transaction);
         } catch (BadRequestHttpException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
         } catch (\Throwable $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
         }
 
-        return $this->json(['transaction' => $this->mapTransaction($transaction)]);
+        return $this->json(['items' => $items]);
     }
 
     /** @return array<string, mixed> */

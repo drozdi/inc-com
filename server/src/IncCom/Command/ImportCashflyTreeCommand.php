@@ -7,6 +7,7 @@ use IncCom\Entity\Account;
 use IncCom\Entity\Category;
 use IncCom\Repository\AccountRepository;
 use IncCom\Service\CategoryCatalog;
+use IncCom\Service\CategoryCopyService;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -20,6 +21,7 @@ final class ImportCashflyTreeCommand extends Command
         private readonly EntityManagerInterface $em,
         private readonly AccountRepository $accounts,
         private readonly CategoryCatalog $catalog,
+        private readonly CategoryCopyService $copies,
     ) {
         parent::__construct();
     }
@@ -78,12 +80,14 @@ final class ImportCashflyTreeCommand extends Command
         $this->catalog->ensureDefaults($source);
         $placed = $this->place($source, $items);
         $report[] = 'На счёте '.$source->getId().' статей дерева: '.count($placed);
+        $master = $source->getMaster();
         foreach ($this->accounts->findAll() as $account) {
-            if ($account->getId() === $source->getId()) {
+            if ($account->getId() === $source->getId() || !$master instanceof \Main\Entity\User) {
                 continue;
             }
             $this->catalog->ensureDefaults($account);
-            $this->place($account, $items);
+            $copied = $this->copies->copy((int) $source->getId(), (int) $account->getId(), $master);
+            $report[] = 'Скопировано на счёт '.$account->getId().': '.count($copied['copied']);
         }
         $this->em->flush();
 

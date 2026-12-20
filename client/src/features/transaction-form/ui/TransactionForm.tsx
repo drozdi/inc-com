@@ -11,7 +11,6 @@ import { useTransactionCategoriesQuery } from '@/entities/transaction-category';
 import { requestTransactionDelete } from '@/entities/transaction';
 import {
 	useFnsCredentialsQuery,
-	useFnsReceiptApplyStored,
 	useFnsReceiptFetch,
 	useFnsReceiptPreview,
 	type FnsReceiptPayload,
@@ -188,7 +187,6 @@ export function TransactionForm({
 	const fnsCredentialsQuery = useFnsCredentialsQuery();
 	const previewReceiptMutation = useFnsReceiptPreview();
 	const fetchReceiptMutation = useFnsReceiptFetch();
-	const applyStoredMutation = useFnsReceiptApplyStored();
 	const appliedStoredRef = useRef(false);
 	const createMutation = useTransactionCreate();
 	const updateMutation = useTransactionUpdate();
@@ -314,30 +312,34 @@ export function TransactionForm({
 	}, [transactionData, id, defaultAccountId]);
 
 	useEffect(() => {
-		if (!id || appliedStoredRef.current) {
+		if (!id || appliedStoredRef.current || !categoriesData) {
 			return;
 		}
 		if (!transactionData?.hasReceipt || (transactionData.items?.length ?? 0) > 0) {
 			return;
 		}
+		const receiptItems = transactionData.receiptItems ?? [];
+		if (!receiptItems.length) {
+			return;
+		}
 		appliedStoredRef.current = true;
-		void applyStoredMutation.mutateAsync(id).then((items) => {
-			if (!items.length) {
-				return;
-			}
-			form.setFieldValue(
-				'items',
-				items.map((item) => ({
-					itemId: item.itemId,
-					name: item.itemName,
-					itemName: item.itemName,
+		form.setFieldValue(
+			'items',
+			receiptItems.map((item) => {
+				const name = item.name;
+				return {
+					itemId: 0,
+					name,
+					itemName: name,
+					categoryId: categoryIdForReceiptName(name),
 					source: 'receipt' as const,
 					quantity: item.quantity,
 					price: item.price,
-				})),
-			);
-		});
-	}, [id, transactionData?.hasReceipt, transactionData?.items?.length]);
+				};
+			}),
+		);
+		setItemsOpen(true);
+	}, [id, transactionData, categoriesData]);
 
 	function applyQrData(data: ParsedFiscalQr) {
 		if (data.fn) form.setFieldValue('fn', data.fn);
@@ -368,8 +370,8 @@ export function TransactionForm({
 		};
 	}
 
-	function categoryIdForReceiptName(name: string): number | undefined {
-		const haystack = name.toLowerCase();
+	function categoryIdForReceiptName(name: string | undefined): number | undefined {
+		const haystack = (name ?? '').toLowerCase();
 		let best: { id: number; length: number } | null = null;
 		for (const category of categoriesData?.items ?? []) {
 			if (category.type !== type || category.isDefault) {
@@ -406,15 +408,18 @@ export function TransactionForm({
 		if (items.length) {
 			form.setFieldValue(
 				'items',
-				items.map((item) => ({
-					itemId: item.itemId,
-					name: item.itemName,
-					itemName: item.itemName,
-					categoryId: item.categoryId ?? categoryIdForReceiptName(item.itemName),
-					source: 'receipt' as const,
-					quantity: item.quantity,
-					price: item.price,
-				})),
+				items.map((item) => {
+					const name = item.itemName || item.name || '';
+					return {
+						itemId: item.itemId ?? 0,
+						name,
+						itemName: name,
+						categoryId: item.categoryId ?? categoryIdForReceiptName(name),
+						source: 'receipt' as const,
+						quantity: item.quantity,
+						price: item.price,
+					};
+				}),
 			);
 		}
 		setReceiptJson(ticket);
@@ -461,6 +466,11 @@ export function TransactionForm({
 			payload.fd = values.fd || null;
 			payload.mcc = values.mcc.trim() || null;
 
+			const fallbackCategoryId = values.categoryId
+				? Number(values.categoryId)
+				: categoryOptions.find((option) => option.isDefault)?.value
+					? Number(categoryOptions.find((option) => option.isDefault)?.value)
+					: null;
 			payload.items = values.items
 				.filter(
 					(item) =>
@@ -468,16 +478,23 @@ export function TransactionForm({
 						item.itemId > 0 ||
 						Boolean(item.name?.trim() || item.itemName?.trim()),
 				)
-				.map((item) => ({
-					itemId: item.itemId,
-					categoryId: item.categoryId,
-					source: item.source ?? 'manual',
-					name: item.name?.trim() || item.itemName?.trim() || '',
-					itemName: item.itemName,
-					quantity: item.quantity,
-					price: Number(item.price).toFixed(2),
-					sum: item.sum ?? Number(item.price || 0).toFixed(2),
-				}));
+				.map((item) => {
+					const name = item.name?.trim() || item.itemName?.trim() || '';
+					const categoryId =
+						item.categoryId ??
+						categoryIdForReceiptName(name) ??
+						fallbackCategoryId;
+					return {
+						itemId: item.itemId,
+						categoryId,
+						source: item.source ?? 'manual',
+						name,
+						itemName: item.itemName,
+						quantity: item.quantity,
+						price: Number(item.price).toFixed(2),
+						sum: item.sum ?? Number(item.price || 0).toFixed(2),
+					};
+				});
 			if (payload.items.length === 0) {
 				const article =
 					categoryOptions.find((option) => option.value === values.categoryId)?.label ??
@@ -485,7 +502,7 @@ export function TransactionForm({
 				payload.items = [
 					{
 						itemId: 0,
-						categoryId: values.categoryId ? Number(values.categoryId) : null,
+						categoryId: fallbackCategoryId,
 						source: 'manual',
 						name: article,
 						itemName: article,

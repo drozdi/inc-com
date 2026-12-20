@@ -173,7 +173,7 @@ async function resolveAccountId(
 
 		const res = await fetchCategoriesForAccount(account.id, {
 
-			limit: 100,
+			limit: 2000,
 
 			offset: 0,
 
@@ -291,13 +291,11 @@ export async function requestCategoryDelete(
 
 	const resolvedAccountId = await resolveAccountId(id, accountId);
 
-	const existing = await requestCategoryRead(id);
-
 	await api.delete(`/accounts/${resolvedAccountId}/categories/${id}`, {
 		params: replaceWith ? { replaceWith } : undefined,
 	});
 
-	return existing;
+	return { id } as ICategory;
 
 }
 

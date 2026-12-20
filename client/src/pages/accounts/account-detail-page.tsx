@@ -38,11 +38,11 @@ export function AccountDetailPage() {
 					<AccountParticipantsPanel
 						accountId={accountId}
 						participants={account?.participants ?? account?.users ?? []}
-						isMaster={account?.isMaster !== false}
+						isMaster={account?.isMaster === true}
 					/>
 				</Tabs.Panel>
 				<Tabs.Panel value="categories" pt="md">
-					<CategoriesPage />
+					<CategoriesPage embedded />
 				</Tabs.Panel>
 			</Tabs>
 		</>

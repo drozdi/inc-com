@@ -122,7 +122,7 @@ function SortableCategoryRow({
 					</Tooltip>
 				)}
 				<Box style={{ flex: 1, minWidth: 0 }}>
-					<CategotyItem category={category} />
+					<CategotyItem category={category} canManage={canDrag} />
 				</Box>
 			</Group>
 		</Box>
@@ -160,7 +160,7 @@ export function CategoryList({
 			byParent.set(parentId, list);
 		}
 		for (const list of byParent.values()) {
-			list.sort((a, b) => a.sort - b.sort || a.label.localeCompare(b.label));
+			list.sort((a, b) => a.label.localeCompare(b.label, 'ru'));
 		}
 		const ordered: Array<{ category: ICategory; depth: number }> = [];
 		const seen = new Set<number>();
@@ -282,7 +282,7 @@ export function CategoryList({
 		if (!dragged || !canReorderCategory(dragged)) {
 			return;
 		}
-		await savePlacement(dragged, target.category.parentId ?? null, target.category.sort);
+		await savePlacement(dragged, target.category.parentId ?? null, dragged.sort);
 	}
 
 	async function handleDropChild(targetId: number) {

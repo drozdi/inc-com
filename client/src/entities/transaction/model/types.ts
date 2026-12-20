@@ -47,6 +47,7 @@ export interface ITransaction {
 	transferId: number | null;
 	transferCounterparty: ITransferCounterparty | null;
 	sellerName?: string | null;
+	receiptItems?: Array<{ name: string; quantity: string; price: string }>;
 	authorName?: string | null;
 	canEdit?: boolean;
 	canDelete?: boolean;

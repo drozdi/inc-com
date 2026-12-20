@@ -27,6 +27,7 @@ import {
 	transferNewUrl,
 	type OperationDraft,
 } from '@/shared/lib/transaction-url';
+import { useTransactionCategoriesQuery } from '@/entities/transaction-category';
 import { requestTransactionExport } from '@/entities/transaction';
 import { useStoreUserProfile } from '@/entities/user';
 import { TransactionTableWidget } from '@/widgets';
@@ -77,6 +78,7 @@ export function TransactionsListPage() {
 	const typeFilter = searchParams.get('kind') ?? searchParams.get('type');
 	const queryText = searchParams.get('q') ?? '';
 	const authorFilter = searchParams.get('author');
+	const categoryFilter = searchParams.get('category');
 	const dateFrom = searchParams.get('from');
 	const dateTo = searchParams.get('to');
 	const preset =
@@ -130,6 +132,7 @@ export function TransactionsListPage() {
 			dateTo?: string;
 			q?: string;
 			author?: number | 'others';
+			category?: number;
 		} = {};
 		if (typeFilter === 'income' || typeFilter === 'expense' || typeFilter === 'transfer') {
 			result.type = typeFilter;
@@ -143,13 +146,28 @@ export function TransactionsListPage() {
 		if (queryText.trim()) {
 			result.q = queryText.trim();
 		}
+		if (categoryFilter && Number(categoryFilter) > 0) {
+			result.category = Number(categoryFilter);
+		}
 		if (isSharedAccount && authorFilter === 'me' && userData?.id) {
 			result.author = userData.id;
 		} else if (isSharedAccount && authorFilter === 'others') {
 			result.author = 'others';
 		}
 		return result;
-	}, [typeFilter, dateFrom, dateTo, queryText, authorFilter, isSharedAccount, userData?.id]);
+	}, [typeFilter, dateFrom, dateTo, queryText, authorFilter, categoryFilter, isSharedAccount, userData?.id]);
+
+	const journalCategories = useTransactionCategoriesQuery(
+		{ accountId: accountId ?? 0, limit: 2000, offset: 0 },
+		{ enabled: (accountId ?? 0) > 0 },
+	);
+	const categoryOptions = (journalCategories.data?.items ?? []).map((category) => ({
+		value: String(category.id),
+		label: category.label,
+	}));
+	const filtersActive = Boolean(
+		typeFilter || dateFrom || dateTo || queryText || authorFilter || categoryFilter,
+	);
 
 	const accountSelect = showAccountSelect ? (
 		<Select
@@ -223,6 +241,17 @@ export function TransactionsListPage() {
 							/>
 						</Group>
 					) : null}
+					{(accountId ?? 0) > 0 ? (
+						<Select
+							label="Статья"
+							data={categoryOptions}
+							value={categoryFilter}
+							clearable
+							searchable
+							placeholder="Все статьи"
+							onChange={(value) => setJournalParams({ category: value })}
+						/>
+					) : null}
 					<TextInput
 						label="Поиск"
 						placeholder="Комментарий, товар, магазин"
@@ -259,7 +288,15 @@ export function TransactionsListPage() {
 						{ value: 'categories', label: 'По статьям' },
 					]}
 				/>
-				<TransactionTableWidget accountId={accountId} filters={filters} view={view} />
+				<TransactionTableWidget
+					accountId={accountId}
+					filters={filters}
+					view={view}
+					hasFilters={filtersActive}
+					onResetFilters={() =>
+						setSearchParams(accountId ? { account: String(accountId) } : {}, { replace: true })
+					}
+				/>
 			</Stack>
 		</>
 	);

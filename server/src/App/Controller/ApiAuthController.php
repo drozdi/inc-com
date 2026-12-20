@@ -47,6 +47,8 @@ class ApiAuthController extends AbstractController
         $mainManager->getEntityManager()->getConnection()->beginTransaction();
         try {
             $user = $mainManager->user(0, $arUser);
+            $user->addRole('ROLE_INCCOM');
+            $mainManager->getEntityManager()->flush();
             $mainManager->getEntityManager()->getConnection()->commit();
         } catch (ValidationFailedException $e) {
             $mainManager->getEntityManager()->getConnection()->rollBack();

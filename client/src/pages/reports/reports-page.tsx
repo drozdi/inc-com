@@ -5,8 +5,10 @@ import {
 	renderAccountSelectOption,
 } from '@/shared/lib/format-account-select-label';
 import { Template } from '@/layouts';
-import { Group, Select, Stack } from '@mantine/core';
-import { useMemo, useState } from 'react';
+import { Alert, Button, Group, SegmentedControl, Select, Stack, Text } from '@mantine/core';
+import { useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
 	Bar,
 	BarChart,
@@ -45,21 +47,40 @@ export function ReportsPage() {
 		() => buildAccountSelectOptions(accounts.data?.items ?? [], types.findLabelByCode),
 		[accounts.data?.items, types.findLabelByCode],
 	);
-	const [accountId, setAccountId] = useState<string | null>(null);
-	const [kind, setKind] = useState('expense');
-	const [from, setFrom] = useState(() => `${new Date().toISOString().slice(0, 7)}-01`);
-	const [to, setTo] = useState(() => new Date().toISOString().slice(0, 10));
-	const [report, setReport] = useState<ReportResponse | null>(null);
+	const [searchParams, setSearchParams] = useSearchParams();
+	const navigate = useNavigate();
+	const accountId = searchParams.get('account') ?? '';
+	const kind = searchParams.get('type') ?? 'expense';
+	const from = searchParams.get('from') ?? `${new Date().toISOString().slice(0, 7)}-01`;
+	const to = searchParams.get('to') ?? new Date().toISOString().slice(0, 10);
+	const groupBy = searchParams.get('groupBy') === 'day' ? 'day' : 'month';
 
-	async function load(nextAccount = accountId) {
-		if (!nextAccount) {
-			return;
+	function writeReportParams(patch: Record<string, string | null>) {
+		const next = new URLSearchParams(searchParams);
+		const current = { account: accountId, type: kind, from, to, groupBy };
+		for (const [key, value] of Object.entries({ ...current, ...patch })) {
+			if (value) next.set(key, value);
+			else next.delete(key);
 		}
-		const response = await api.get<ReportResponse>('/reports/summary', {
-			params: { accountId: nextAccount, from, to, type: kind },
-		});
-		setReport(response.data);
+		setSearchParams(next, { replace: true });
 	}
+
+	const reportQuery = useQuery({
+		queryKey: ['reports', accountId, kind, from, to, groupBy],
+		queryFn: async () =>
+			(
+				await api.get<ReportResponse>('/reports/summary', {
+					params: {
+						...(accountId ? { accountId } : {}),
+						from,
+						to,
+						type: kind,
+						groupBy,
+					},
+				})
+			).data,
+	});
+	const report = reportQuery.data;
 
 	const categories = (report?.categories ?? []).map((row) => ({
 		name: row.label,
@@ -82,12 +103,9 @@ export function ReportsPage() {
 				<Group>
 					<Select
 						label="Счёт"
-						data={options}
+						data={[{ value: '', label: 'Все счета' }, ...options]}
 						value={accountId}
-						onChange={(value) => {
-							setAccountId(value);
-							void load(value);
-						}}
+						onChange={(value) => writeReportParams({ account: value })}
 						renderOption={renderAccountSelectOption}
 						searchable
 						w={280}
@@ -99,18 +117,49 @@ export function ReportsPage() {
 							{ value: 'income', label: 'Доход' },
 						]}
 						value={kind}
-						onChange={(value) => setKind(value ?? 'expense')}
+						onChange={(value) => writeReportParams({ type: value ?? 'expense' })}
 						w={140}
 					/>
-					<input type="date" value={from} onChange={(event) => setFrom(event.currentTarget.value)} />
-					<input type="date" value={to} onChange={(event) => setTo(event.currentTarget.value)} />
-					<button type="button" onClick={() => void load()}>
-						Показать
-					</button>
+					<SegmentedControl
+						value={groupBy}
+						onChange={(value) => writeReportParams({ groupBy: value })}
+						data={[
+							{ value: 'month', label: 'Месяцы' },
+							{ value: 'day', label: 'Дни' },
+						]}
+					/>
+					<input type="date" value={from} onChange={(event) => writeReportParams({ from: event.currentTarget.value })} />
+					<input type="date" value={to} onChange={(event) => writeReportParams({ to: event.currentTarget.value })} />
 				</Group>
+				{reportQuery.isError ? (
+					<Alert color="red">
+						Не удалось загрузить отчёт
+						<Button ml="sm" size="xs" variant="light" onClick={() => void reportQuery.refetch()}>
+							Повторить
+						</Button>
+					</Alert>
+				) : null}
+				{!reportQuery.isLoading && categories.length === 0 ? (
+					<Text c="dimmed">Нет данных за период</Text>
+				) : null}
 				<ResponsiveContainer width="100%" height={240}>
 					<PieChart>
-						<Pie data={categories} dataKey="value" nameKey="name" outerRadius={80}>
+						<Pie
+							data={categories}
+							dataKey="value"
+							nameKey="name"
+							outerRadius={80}
+							onClick={(_, index) => {
+								const row = report?.categories[index];
+								if (!row) return;
+								const params = new URLSearchParams();
+								if (accountId) params.set('account', accountId);
+								params.set('category', String(row.categoryId));
+								params.set('from', from);
+								params.set('to', to);
+								navigate(`/journal?${params.toString()}`);
+							}}
+						>
 							{categories.map((row, index) => (
 								<Cell key={row.name} fill={COLORS[index % COLORS.length]} />
 							))}

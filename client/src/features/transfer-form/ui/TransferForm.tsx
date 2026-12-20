@@ -129,12 +129,12 @@ export function TransferForm({
 	const toAccountIdNum = toAccountId ? Number(toAccountId) : 0;
 	const { data: fromCategoriesData, isFetching: isFromCategoriesFetching } =
 		useTransactionCategoriesQuery(
-			{ accountId: fromAccountIdNum, limit: 100, offset: 0 },
+			{ accountId: fromAccountIdNum, limit: 2000, offset: 0 },
 			{ enabled: fromAccountIdNum > 0 },
 		);
 	const { data: toCategoriesData, isFetching: isToCategoriesFetching } =
 		useTransactionCategoriesQuery(
-			{ accountId: toAccountIdNum, limit: 100, offset: 0 },
+			{ accountId: toAccountIdNum, limit: 2000, offset: 0 },
 			{ enabled: toAccountIdNum > 0 },
 		);
 

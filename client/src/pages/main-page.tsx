@@ -53,7 +53,7 @@ export function MainPage() {
 										key={`${account.accountId}-${line.label}`}
 										size="sm"
 										component={Link}
-										to={`/budget?account=${account.accountId}`}
+										to={`/budget?account=${account.accountId}&month=${new Date().toISOString().slice(0, 7)}`}
 									>
 										{line.label}: факт {formatBalance(line.fact)} из {formatBalance(line.planned)}
 									</Text>
@@ -67,9 +67,14 @@ export function MainPage() {
 						<Text size="sm" fw={600}>
 							Последние операции
 						</Text>
-						<Text size="sm" component={Link} to="/journal">
-							Весь журнал
-						</Text>
+						<Group gap="md">
+							<Text size="sm" component={Link} to="/journal">
+								Журнал
+							</Text>
+							<Text size="sm" component={Link} to="/budget">
+								Бюджет
+							</Text>
+						</Group>
 					</Group>
 					{(data?.operations ?? []).map((operation) => (
 						<Group key={operation.id} justify="space-between">

@@ -202,18 +202,18 @@ class FnsReceiptService
         ];
     }
 
-    public function applyStoredReceiptItems(User $user, Transaction $transaction): Transaction
+    /**
+     * @return list<array{name: string, quantity: string, price: string}>
+     */
+    public function applyStoredReceiptItems(User $user, Transaction $transaction): array
     {
+        unset($user);
         $json = $transaction->getReceiptJson();
         if (null === $json || $json === []) {
             throw new BadRequestHttpException('Сначала загрузите чек');
         }
 
-        try {
-            return $this->transactionService->applyReceiptItems($transaction, $json, $user);
-        } catch (\InvalidArgumentException $e) {
-            throw new BadRequestHttpException($e->getMessage());
-        }
+        return (new ReceiptJsonParser())->extractItems($json);
     }
 
     /**

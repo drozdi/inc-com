@@ -44,6 +44,8 @@ interface TransactionTableWidgetProps {
 	accountId?: number;
 	filters?: Omit<ITransactionFilters, 'accountId'>;
 	view?: 'goods' | 'categories';
+	hasFilters?: boolean;
+	onResetFilters?: () => void;
 }
 
 interface JournalAccount {
@@ -814,6 +816,8 @@ export function TransactionTableWidget({
 	accountId,
 	filters = {},
 	view = 'goods',
+	hasFilters = false,
+	onResetFilters,
 }: TransactionTableWidgetProps) {
 	const hasAccount = accountId !== undefined && accountId > 0;
 	const { data: accountsData, isLoading: accountsLoading } = useAccountsQuery();
@@ -838,7 +842,7 @@ export function TransactionTableWidget({
 	const { data: categoriesData } = useTransactionCategoriesQuery(
 		{
 			accountId: hasAccount ? accountId : 0,
-			limit: 100,
+			limit: 2000,
 			offset: 0,
 		},
 		{ enabled: hasAccount },
@@ -918,12 +922,23 @@ export function TransactionTableWidget({
 	}
 
 	if (dayGroups.length === 0) {
+		const addType = filters.type === 'income' ? 'income' : 'expense';
+		const emptyText = filters.q
+			? 'Ничего не найдено'
+			: hasFilters
+				? 'В этом периоде операций нет'
+				: 'Пока нет операций';
 		return (
 			<Stack align="center" gap="sm" p="xl">
-				<Text>В этом периоде операций нет</Text>
-				<Button component={Link} to={transactionNewUrl('expense')}>
-					Добавить расход
+				<Text>{emptyText}</Text>
+				<Button component={Link} to={transactionNewUrl(addType, accountId)}>
+					{addType === 'income' ? 'Добавить доход' : 'Добавить расход'}
 				</Button>
+				{hasFilters && onResetFilters ? (
+					<Button variant="subtle" onClick={onResetFilters}>
+						Сбросить фильтры
+					</Button>
+				) : null}
 			</Stack>
 		);
 	}

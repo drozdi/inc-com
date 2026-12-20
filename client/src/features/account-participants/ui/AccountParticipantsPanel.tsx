@@ -13,6 +13,7 @@ import {
 	TextInput,
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
+import { modals } from '@mantine/modals';
 import { TbTrash } from 'react-icons/tb';
 
 interface AccountParticipantsPanelProps {
@@ -56,8 +57,26 @@ export function AccountParticipantsPanel({
 		form.reset();
 	}
 
-	async function handleRemove(userId: number) {
-		await removeMutation.mutateAsync({ id: accountId, userId });
+	function handleRemove(userId: number, leave: boolean) {
+		modals.openConfirmModal({
+			title: leave ? 'Покинуть счёт?' : 'Удалить участника?',
+			children: (
+				<Text size="sm">
+					{leave
+						? 'Счёт станет недоступен. Операции останутся у мастера.'
+						: 'Участник потеряет доступ к счёту. Его операции останутся.'}
+				</Text>
+			),
+			labels: { confirm: leave ? 'Покинуть' : 'Удалить', cancel: 'Отмена' },
+			confirmProps: { color: 'red' },
+			onConfirm: () => {
+				void removeMutation.mutateAsync({ id: accountId, userId }).then(() => {
+					if (leave) {
+						window.location.assign('/');
+					}
+				});
+			},
+		});
 	}
 
 	return (
@@ -72,7 +91,7 @@ export function AccountParticipantsPanel({
 								color="red"
 								variant="subtle"
 								aria-label="Удалить участника"
-								onClick={() => handleRemove(participant.id)}
+								onClick={() => handleRemove(participant.id, false)}
 								loading={removeMutation.isPending}
 							>
 								<TbTrash />
@@ -103,7 +122,7 @@ export function AccountParticipantsPanel({
 				<Button
 					color="red"
 					variant="light"
-					onClick={() => handleRemove(userData.id)}
+					onClick={() => handleRemove(userData.id, true)}
 					loading={removeMutation.isPending}
 				>
 					Покинуть счёт

@@ -18,7 +18,13 @@ function splitKeywords(value: string | null | undefined): string[] {
 		.filter(Boolean);
 }
 
-export function CategotyItem({ category }: { category: ICategory }) {
+export function CategotyItem({
+	category,
+	canManage = false,
+}: {
+	category: ICategory;
+	canManage?: boolean;
+}) {
 	const updateMutation = useTransactionCategoryUpdate();
 	const deleteMutation = useTransactionCategoryDelete();
 	const [isEdit, setEdit] = useState(false);
@@ -151,6 +157,7 @@ export function CategotyItem({ category }: { category: ICategory }) {
 				<Text size="xs" style={{ flex: 1 }} lineClamp={1}>
 					{line}
 				</Text>
+				{canManage ? (
 				<Group gap={4} wrap="nowrap">
 					<Button
 						size="compact-xs"
@@ -175,6 +182,7 @@ export function CategotyItem({ category }: { category: ICategory }) {
 						Удалить
 					</Button>
 				</Group>
+				) : null}
 			</Group>
 		</div>
 	);

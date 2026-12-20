@@ -44,7 +44,7 @@ export default defineConfig({
 	},
 	build: {
 		cssMinify: 'esbuild',
-		outDir: 'public',
+		outDir: 'dist',
 		assetsDir: 'assets',
 		manifest: true,
 		rollupOptions: {

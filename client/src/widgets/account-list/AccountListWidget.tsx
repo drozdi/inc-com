@@ -146,7 +146,14 @@ function AccountCard({
 					</Menu.Item>
 					<Menu.Item
 						component={Link}
-						to={`/accounts/${account.id}/categories`}
+						to={`/accounts/${account.id}`}
+						onClick={(event) => event.stopPropagation()}
+					>
+						Настройки счёта
+					</Menu.Item>
+					<Menu.Item
+						component={Link}
+						to={`/accounts/${account.id}?tab=categories`}
 						onClick={(event) => event.stopPropagation()}
 					>
 						Статьи
@@ -172,15 +179,17 @@ function AccountCard({
 					>
 						Перевод
 					</Menu.Item>
-					<Menu.Item
-						c="red"
-						onClick={(event) => {
-							event.stopPropagation();
-							onDelete(account);
-						}}
-					>
-						Удалить
-					</Menu.Item>
+					{account.isMaster === true ? (
+						<Menu.Item
+							c="red"
+							onClick={(event) => {
+								event.stopPropagation();
+								onDelete(account);
+							}}
+						>
+							Удалить
+						</Menu.Item>
+					) : null}
 				</Menu.Dropdown>
 			</Menu>
 		</Group>
@@ -272,8 +281,8 @@ export function AccountListWidget() {
 				);
 			})}
 			{accounts.length === 0 ? (
-				<Text c="dimmed" size="sm">
-					Нет активных счетов.
+				<Text c="dimmed" size="sm" component={Link} to="/accounts/new">
+					Создайте первый счёт
 				</Text>
 			) : null}
 			<Link to="/accounts/new" style={{ color: 'inherit', textDecoration: 'none' }}>
