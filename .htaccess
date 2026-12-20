@@ -41,6 +41,18 @@ RewriteRule ^assets/(.+)$ client/dist/assets/$1 [L]
 RewriteCond %{REQUEST_URI} ^/assets/
 RewriteRule ^ - [R=404,L]
 
+# /index.js — корень (prod) или client/dist (локально). Иначе SPA подставит HTML вместо модуля.
+RewriteCond %{REQUEST_URI} ^/index\.js$
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteRule ^ - [L]
+
+RewriteCond %{REQUEST_URI} ^/index\.js$
+RewriteCond %{DOCUMENT_ROOT}/client/dist/index.js -f
+RewriteRule ^index\.js$ client/dist/index.js [L]
+
+RewriteCond %{REQUEST_URI} ^/index\.js$
+RewriteRule ^ - [R=404,L]
+
 # Существующие файлы и каталоги в корне (кроме уже обработанного)
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
