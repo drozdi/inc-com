@@ -16,7 +16,7 @@ function formatEmptyValue(value: string | null | undefined): string {
 	return value?.trim() ? value : '—';
 }
 
-export function ItemsListPage() {
+export function ItemsListPage({ embedded = false }: { embedded?: boolean }) {
 	const navigate = useNavigate();
 	const [accountId, setAccountId] = useState<string | null>(null);
 	const [search, setSearch] = useState('');
@@ -56,7 +56,7 @@ export function ItemsListPage() {
 				id: 'edit',
 				label: 'Редактировать',
 				icon: <TbPencil size={16} />,
-				onClick: (item: IItem) => navigate(`/items/${item.id}`),
+				onClick: (item: IItem) => navigate(`/dictionaries/items/${item.id}`),
 			},
 			{
 				id: 'delete',
@@ -76,7 +76,7 @@ export function ItemsListPage() {
 
 	return (
 		<>
-			<Template.Title>Товары</Template.Title>
+			{embedded ? null : <Template.Title>Товары</Template.Title>}
 			<Stack gap="md">
 				<Group justify="space-between" align="flex-end" wrap="wrap">
 					<Group align="flex-end" wrap="wrap">

@@ -1,0 +1,134 @@
+import { useAccountsQuery, useEnumsTypeAccount } from '@/entities/account';
+import { Template } from '@/layouts';
+import { CategoriesPage } from '@/pages/categories/categories-page';
+import { ItemsListPage } from '@/pages/items/items-list-page';
+import { userDataApi } from '@/shared/api';
+import {
+	DEFAULT_ACCOUNT_CODE,
+	parseDefaultAccountId,
+} from '@/shared/lib/default-account';
+import {
+	AccountColorDot,
+	buildAccountSelectOptions,
+	getAccountOptionColor,
+	renderAccountSelectOption,
+} from '@/shared/lib/format-account-select-label';
+import { Button, Loader, Select, Stack, Tabs, Text } from '@mantine/core';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+
+export function DictionariesPage({ activeTab }: { activeTab: 'categories' | 'items' }) {
+	const { id } = useParams();
+	const navigate = useNavigate();
+	const accountsQuery = useAccountsQuery();
+	const accountTypes = useEnumsTypeAccount();
+	const accounts = accountsQuery.data?.items ?? [];
+	const accountOptions = useMemo(
+		() => buildAccountSelectOptions(accounts, accountTypes.findLabelByCode),
+		[accounts, accountTypes.findLabelByCode],
+	);
+	const [defaultAccountId, setDefaultAccountId] = useState<number | undefined>();
+	const [defaultLoaded, setDefaultLoaded] = useState(false);
+
+	useEffect(() => {
+		let cancelled = false;
+		void userDataApi
+			.getOptional(DEFAULT_ACCOUNT_CODE)
+			.then((row) => {
+				if (!cancelled) {
+					setDefaultAccountId(parseDefaultAccountId(row?.value));
+					setDefaultLoaded(true);
+				}
+			})
+			.catch(() => {
+				if (!cancelled) {
+					setDefaultAccountId(undefined);
+					setDefaultLoaded(true);
+				}
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, []);
+
+	const paramId = Number(id);
+	const selectedAccountId = (() => {
+		if (paramId > 0 && accounts.some((account) => account.id === paramId)) {
+			return paramId;
+		}
+		if (defaultAccountId && accounts.some((account) => account.id === defaultAccountId)) {
+			return defaultAccountId;
+		}
+		return accounts[0]?.id;
+	})();
+
+	function handleTabChange(value: string | null) {
+		if (value === 'items') {
+			navigate('/dictionaries/items');
+			return;
+		}
+		navigate(
+			selectedAccountId
+				? `/dictionaries/categories/${selectedAccountId}`
+				: '/dictionaries/categories',
+		);
+	}
+
+	return (
+		<>
+			<Template.Title>Справочники</Template.Title>
+			<Tabs value={activeTab} onChange={handleTabChange}>
+				<Tabs.List>
+					<Tabs.Tab value="categories">Статьи</Tabs.Tab>
+					<Tabs.Tab value="items">Товары</Tabs.Tab>
+				</Tabs.List>
+				<Tabs.Panel value="categories" pt="md">
+					{accountsQuery.isLoading || !defaultLoaded ? (
+						<Loader size="sm" />
+					) : accounts.length === 0 ? (
+						<Stack gap="sm">
+							<Text size="sm" c="dimmed">
+								Чтобы работать со статьями, сначала создайте счёт.
+							</Text>
+							<Button component={Link} to="/accounts/new" w="fit-content">
+								Создать счёт
+							</Button>
+						</Stack>
+					) : (
+						<Stack gap="md">
+							<Select
+								label="Счёт"
+								data={accountOptions}
+								value={selectedAccountId ? String(selectedAccountId) : null}
+								onChange={(value) => {
+									if (value) {
+										navigate(`/dictionaries/categories/${value}`, { replace: true });
+									}
+								}}
+								searchable
+								allowDeselect={false}
+								renderOption={renderAccountSelectOption}
+								leftSection={
+									<AccountColorDot
+										color={getAccountOptionColor(
+											accountOptions,
+											selectedAccountId ? String(selectedAccountId) : null,
+										)}
+									/>
+								}
+								leftSectionPointerEvents="none"
+								w={{ base: '100%', sm: 320 }}
+							/>
+							{selectedAccountId ? (
+								<CategoriesPage key={selectedAccountId} accountId={selectedAccountId} embedded />
+							) : null}
+						</Stack>
+					)}
+				</Tabs.Panel>
+				<Tabs.Panel value="items" pt="md">
+					<ItemsListPage embedded />
+				</Tabs.Panel>
+			</Tabs>
+		</>
+	);
+}

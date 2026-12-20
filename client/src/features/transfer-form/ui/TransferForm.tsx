@@ -36,7 +36,7 @@ import { notifications } from '@mantine/notifications';
 import { DateTimePicker } from '@mantine/dates';
 import dayjs from 'dayjs';
 import { isNotEmpty, useForm } from '@mantine/form';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
 interface TransferFormValues {
 	fromAccountId: string | null;
@@ -101,6 +101,7 @@ export function TransferForm({
 		},
 	});
 
+	const amountInputRef = useRef<HTMLInputElement>(null);
 	const { data: accountsData, isLoading: isAccountsLoading } = useAccountsQuery();
 	const accountTypes = useEnumsTypeAccount();
 	const { data: transferData } = useTransferQuery(id);
@@ -121,6 +122,17 @@ export function TransferForm({
 		form.values.comment,
 		onDraft,
 	]);
+
+	useEffect(() => {
+		if (id) {
+			return;
+		}
+		const timer = window.setTimeout(() => {
+			amountInputRef.current?.focus();
+			amountInputRef.current?.select();
+		}, 0);
+		return () => window.clearTimeout(timer);
+	}, [id]);
 
 	const accounts = accountsData?.items ?? [];
 	const fromAccountId = form.values.fromAccountId;
@@ -467,6 +479,7 @@ export function TransferForm({
 			<NumberInput
 				label="Сумма"
 				min={0}
+				ref={amountInputRef}
 				data-autofocus
 				rightSection={
 					accounts.find((account) => String(account.id) === form.values.fromAccountId)

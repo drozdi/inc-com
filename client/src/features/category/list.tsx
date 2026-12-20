@@ -7,8 +7,9 @@ import { useAccountQuery } from '@/entities/account';
 import { useStoreUserProfile } from '@/entities/user';
 import { notification } from '@/shared/notification';
 import { getErrorMessage } from '@/shared/utils/error';
-import { Box, Group, Loader, Stack, Tooltip, type StackProps } from '@mantine/core';
-import { useMemo, useState, type DragEvent } from 'react';
+import { filterCategoryTreeNodes } from '@/shared/lib/category-tree-filter';
+import { Box, Group, Loader, Stack, Text, Tooltip, type StackProps } from '@mantine/core';
+import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { TbChevronDown, TbChevronRight, TbGripVertical } from 'react-icons/tb';
 import { CategotyItem } from './item';
 import classes from './category-list.module.css';
@@ -132,10 +133,12 @@ function SortableCategoryRow({
 export function CategoryList({
 	account_id,
 	type,
+	search,
 	...props
 }: StackProps & {
 	account_id: ICategory['account_id'];
 	type: string;
+	search?: string;
 }) {
 	const [draggedId, setDraggedId] = useState<number | null>(null);
 	const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
@@ -193,9 +196,32 @@ export function CategoryList({
 		return ids;
 	}, [categories]);
 
+	const filterResult = useMemo(
+		() =>
+			filterCategoryTreeNodes(
+				categories.map(({ category }) => ({
+					id: String(category.id),
+					label: category.label,
+					keywords: category.keywords,
+					parentId: category.parentId ? String(category.parentId) : null,
+				})),
+				search ?? '',
+			),
+		[categories, search],
+	);
+
+	useEffect(() => {
+		if (!(search ?? '').trim()) {
+			setExpandedIds(new Set());
+		}
+	}, [search]);
+
 	const visible = useMemo(() => {
 		const byId = new Map(categories.map((row) => [row.category.id, row.category]));
 		return categories.filter(({ category }) => {
+			if (filterResult.isSearching && !filterResult.includedIds.has(String(category.id))) {
+				return false;
+			}
 			let parentId = category.parentId ?? null;
 			const seen = new Set<number>();
 			while (parentId) {
@@ -203,7 +229,10 @@ export function CategoryList({
 				if (!parent) {
 					return true;
 				}
-				if (!expandedIds.has(parentId)) {
+				const expanded = filterResult.isSearching
+					? filterResult.autoExpandedIds.has(String(parentId))
+					: expandedIds.has(parentId);
+				if (!expanded) {
 					return false;
 				}
 				if (seen.has(parentId)) {
@@ -214,7 +243,7 @@ export function CategoryList({
 			}
 			return true;
 		});
-	}, [categories, expandedIds]);
+	}, [categories, expandedIds, filterResult]);
 
 	function toggleExpanded(categoryId: number) {
 		setExpandedIds((current) => {
@@ -306,16 +335,33 @@ export function CategoryList({
 
 	return (
 		<Stack gap={2} {...props}>
+			{filterResult.isSearching && visible.length === 0 ? (
+				<Text size="sm" c="dimmed">
+					Ничего не найдено
+				</Text>
+			) : null}
 			{visible.map(({ category, depth }, index) => (
 				<SortableCategoryRow
 					key={category.id}
 					category={category}
 					index={index}
 					depth={depth}
-					hasChildren={parentIds.has(category.id)}
-					expanded={expandedIds.has(category.id)}
+					hasChildren={
+						filterResult.isSearching
+							? categories.some(
+									(row) =>
+										row.category.parentId === category.id &&
+										filterResult.includedIds.has(String(row.category.id)),
+								)
+							: parentIds.has(category.id)
+					}
+					expanded={
+						filterResult.isSearching
+							? filterResult.autoExpandedIds.has(String(category.id))
+							: expandedIds.has(category.id)
+					}
 					onToggle={toggleExpanded}
-					canDrag={canReorderCategory(category)}
+					canDrag={canReorderCategory(category) && !filterResult.isSearching}
 					draggedId={draggedId}
 					dropTargetIndex={dropTargetIndex}
 					isSaving={updateMutation.isPending}

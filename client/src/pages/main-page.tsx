@@ -4,22 +4,38 @@ import { formatBalance } from '@/shared/utils/number-format';
 import { AccountListWidget } from '@/widgets';
 import { Badge, Group, Stack, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
+import dayjs from 'dayjs';
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import classes from './main-page.module.css';
+
+interface OverviewAccount {
+	id: number;
+	label: string;
+	currency: string;
+	balance: string;
+	color: string | null;
+}
+
+interface OverviewOperation {
+	id: number;
+	accountId: number;
+	type: string;
+	amount: string;
+	date: string | null;
+	comment: string | null;
+	sellerName: string | null;
+	transferId: number | null;
+}
 
 interface OverviewResponse {
 	balances: Array<{ currency: string; total: string }>;
+	accounts?: OverviewAccount[];
 	budget: Array<{
 		accountId: number;
 		lines: Array<{ label: string; planned: string; fact: string; over: boolean }>;
 	}>;
-	operations: Array<{
-		id: number;
-		accountId: number;
-		type: string;
-		amount: string;
-		comment: string | null;
-		sellerName: string | null;
-	}>;
+	operations: OverviewOperation[];
 }
 
 export function MainPage() {
@@ -28,6 +44,10 @@ export function MainPage() {
 		queryFn: async () => (await api.get<OverviewResponse>('/overview')).data,
 	});
 	const data = overview.data;
+	const accountById = useMemo(
+		() => new Map((data?.accounts ?? []).map((account) => [account.id, account])),
+		[data?.accounts],
+	);
 
 	return (
 		<>
@@ -76,18 +96,50 @@ export function MainPage() {
 							</Text>
 						</Group>
 					</Group>
-					{(data?.operations ?? []).map((operation) => (
-						<Group key={operation.id} justify="space-between">
-							<Text size="sm">
-								{operation.comment || operation.sellerName || 'Операция'}
-								{operation.sellerName ? ` · ${operation.sellerName}` : ''}
-							</Text>
-							<Badge color={operation.type === 'expense' ? 'red' : 'green'} variant="light">
-								{operation.type === 'expense' ? '−' : '+'}
-								{formatBalance(operation.amount)}
-							</Badge>
-						</Group>
-					))}
+					{!overview.isLoading && (data?.operations ?? []).length === 0 ? (
+						<Text size="sm" c="dimmed">
+							Операций пока нет
+						</Text>
+					) : null}
+					{(data?.operations ?? []).map((operation) => {
+						const editTo = operation.transferId
+							? `/transfer/${operation.transferId}/edit`
+							: `/operation/${operation.id}/edit`;
+						const comment = operation.comment?.trim() || '';
+						const seller = operation.sellerName?.trim() || '';
+						const title =
+							comment || seller || (operation.transferId ? 'Перевод' : 'Операция');
+						const subtitle = [
+							operation.date ? dayjs(operation.date).format('DD.MM.YYYY') : null,
+							accountById.get(operation.accountId)?.label ?? null,
+							comment && seller && comment !== seller ? seller : null,
+						]
+							.filter(Boolean)
+							.join(' · ');
+						const currency = accountById.get(operation.accountId)?.currency;
+
+						return (
+							<Link key={operation.id} to={editTo} className={classes['operationRow']}>
+								<Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
+									<Text size="sm" fw={500} lineClamp={1}>
+										{title}
+									</Text>
+									<Text size="xs" c="dimmed" lineClamp={1}>
+										{subtitle}
+									</Text>
+								</Stack>
+								<Badge
+									color={operation.type === 'expense' ? 'red' : 'green'}
+									variant="light"
+									style={{ flexShrink: 0 }}
+								>
+									{operation.type === 'expense' ? '−' : '+'}
+									{formatBalance(operation.amount)}
+									{currency ? ` ${currency}` : ''}
+								</Badge>
+							</Link>
+						);
+					})}
 				</Stack>
 			</Stack>
 		</>

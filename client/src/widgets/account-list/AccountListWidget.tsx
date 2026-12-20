@@ -21,11 +21,19 @@ import {
 	Stack,
 	Text,
 	ThemeIcon,
+	Tooltip,
 } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { useEffect, useState } from 'react';
-import { TbCircle, TbDots, TbPlus, TbStar, TbStarFilled } from 'react-icons/tb';
-import { Link } from 'react-router-dom';
+import {
+	TbCircle,
+	TbDots,
+	TbPlus,
+	TbSettings,
+	TbStar,
+	TbStarFilled,
+} from 'react-icons/tb';
+import { Link, useNavigate } from 'react-router-dom';
 
 const TYPE_ORDER = ['cash', 'debit', 'credit', 'saving', 'deposit', 'other'];
 
@@ -58,140 +66,158 @@ function AccountCard({
 	onMakeDefault: (account: IAccount) => void;
 	onDelete: (account: IAccount) => void;
 }) {
+	const navigate = useNavigate();
+	const journalTo = `/journal?account=${account.id}`;
+
 	return (
 		<Group
 			className={`${classes['card']} ${isDefault ? classes['cardDefault'] : ''}`}
 			justify="space-between"
-			wrap="nowrap"
-			gap="sm"
+			wrap="wrap"
+			gap="xs"
 			px="sm"
 			py={10}
+			role="link"
+			tabIndex={0}
+			style={{ cursor: 'pointer' }}
+			onClick={() => navigate(journalTo)}
+			onKeyDown={(event) => {
+				if (event.key === 'Enter' || event.key === ' ') {
+					event.preventDefault();
+					navigate(journalTo);
+				}
+			}}
 		>
 			<Group
 				gap="sm"
 				wrap="nowrap"
-				style={{ flex: 1, minWidth: 0, color: 'inherit', textDecoration: 'none' }}
-				renderRoot={(props) => (
-					<Link {...props} to={`/journal?account=${account.id}`} />
-				)}
+				justify="space-between"
+				style={{ flex: '1 1 220px', minWidth: 0 }}
 			>
-				<ThemeIcon
-					size={36}
-					radius="xl"
-					variant="filled"
-					style={{ background: account.color || '#868e96' }}
-				>
-					<Icon size={18} color="#fff" />
-				</ThemeIcon>
-				<Stack gap={2} style={{ minWidth: 0 }}>
-					<Text fw={500} size="sm" lineClamp={1}>
-						{formatAccountTitle(account)}
-					</Text>
-					<Text size="xs" c="dimmed" lineClamp={1}>
-						{typeLabel}
-					</Text>
-					{isDefault ? (
-						<Text size="xs" c="blue">
-							По умолчанию
+				<Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
+					<ThemeIcon
+						size={36}
+						radius="xl"
+						variant="filled"
+						style={{ background: account.color || '#868e96' }}
+					>
+						<Icon size={18} color="#fff" />
+					</ThemeIcon>
+					<Stack gap={2} style={{ minWidth: 0 }}>
+						<Text fw={500} size="sm" lineClamp={1}>
+							{formatAccountTitle(account)}
 						</Text>
-					) : null}
-				</Stack>
+						<Text size="xs" c="dimmed" lineClamp={1}>
+							{typeLabel}
+						</Text>
+						{isDefault ? (
+							<Text size="xs" c="blue">
+								По умолчанию
+							</Text>
+						) : null}
+					</Stack>
+				</Group>
+				<Text fw={600} size="sm" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
+					{formatBalance(account.balance)}
+					{account.currency ? ` ${account.currency}` : ''}
+				</Text>
 			</Group>
-			<Text fw={600} size="sm" style={{ flexShrink: 0 }}>
-				{formatBalance(account.balance)}
-				{account.currency ? ` ${account.currency}` : ''}
-			</Text>
-			<ActionIcon
-				variant={isDefault ? 'light' : 'subtle'}
-				color={isDefault ? 'yellow' : 'gray'}
-				aria-label={
-					isDefault
-						? `Счёт «${account.label}» выбран по умолчанию`
-						: `Сделать счёт «${account.label}» счётом по умолчанию`
-				}
-				onClick={(event) => {
-					event.preventDefault();
-					event.stopPropagation();
-					onMakeDefault(account);
-				}}
+			<Group
+				gap={4}
+				wrap="nowrap"
+				ml="auto"
+				onClick={(event) => event.stopPropagation()}
+				onKeyDown={(event) => event.stopPropagation()}
 			>
-				{isDefault ? <TbStarFilled /> : <TbStar />}
-			</ActionIcon>
-			<Menu withinPortal position="bottom-end" shadow="sm">
-				<Menu.Target>
+				<Tooltip label="Новый расход">
 					<ActionIcon
-						variant="subtle"
-						color="gray"
-						aria-label={`Действия со счётом «${account.label}»`}
-						onClick={(event) => event.stopPropagation()}
-					>
-						<TbDots />
-					</ActionIcon>
-				</Menu.Target>
-				<Menu.Dropdown>
-					<Menu.Item
-						onClick={(event) => {
-							event.stopPropagation();
-							onMakeDefault(account);
-						}}
-					>
-						{isDefault ? 'Уже по умолчанию' : 'Сделать по умолчанию'}
-					</Menu.Item>
-					<Menu.Item
-						component={Link}
-						to={`/journal?account=${account.id}`}
-						onClick={(event) => event.stopPropagation()}
-					>
-						Открыть журнал
-					</Menu.Item>
-					<Menu.Item
-						component={Link}
-						to={`/accounts/${account.id}`}
-						onClick={(event) => event.stopPropagation()}
-					>
-						Настройки счёта
-					</Menu.Item>
-					<Menu.Item
-						component={Link}
-						to={`/accounts/${account.id}?tab=categories`}
-						onClick={(event) => event.stopPropagation()}
-					>
-						Статьи
-					</Menu.Item>
-					<Menu.Item
 						component={Link}
 						to={transactionNewUrl('expense', account.id)}
+						variant="light"
+						color="blue"
+						size="md"
+						aria-label={`Новый расход по счёту «${account.label}»`}
 						onClick={(event) => event.stopPropagation()}
 					>
-						Расход
-					</Menu.Item>
-					<Menu.Item
+						<TbPlus size={16} />
+					</ActionIcon>
+				</Tooltip>
+				<Tooltip label="Настройки и участники">
+					<ActionIcon
 						component={Link}
-						to={transactionNewUrl('income', account.id)}
+						to={`/accounts/${account.id}`}
+						variant="subtle"
+						color="gray"
+						size="md"
+						aria-label={`Настройки и участники счёта «${account.label}»`}
 						onClick={(event) => event.stopPropagation()}
 					>
-						Доход
-					</Menu.Item>
-					<Menu.Item
-						component={Link}
-						to={transferNewUrl(account.id)}
-						onClick={(event) => event.stopPropagation()}
-					>
-						Перевод
-					</Menu.Item>
-					{account.isMaster === true ? (
-						<Menu.Item
-							c="red"
-							onClick={(event) => {
-								event.stopPropagation();
-								onDelete(account);
-							}}
+						<TbSettings size={16} />
+					</ActionIcon>
+				</Tooltip>
+				<ActionIcon
+					variant={isDefault ? 'light' : 'subtle'}
+					color={isDefault ? 'yellow' : 'gray'}
+					aria-label={
+						isDefault
+							? `Счёт «${account.label}» выбран по умолчанию`
+							: `Сделать счёт «${account.label}» счётом по умолчанию`
+					}
+					onClick={(event) => {
+						event.preventDefault();
+						event.stopPropagation();
+						onMakeDefault(account);
+					}}
+				>
+					{isDefault ? <TbStarFilled /> : <TbStar />}
+				</ActionIcon>
+				<Menu withinPortal position="bottom-end" shadow="sm">
+					<Menu.Target>
+						<ActionIcon
+							variant="subtle"
+							color="gray"
+							aria-label={`Действия со счётом «${account.label}»`}
+							onClick={(event) => event.stopPropagation()}
 						>
-							Удалить
+							<TbDots />
+						</ActionIcon>
+					</Menu.Target>
+					<Menu.Dropdown>
+						<Menu.Item
+							component={Link}
+							to={transactionNewUrl('income', account.id)}
+							onClick={(event) => event.stopPropagation()}
+						>
+							Доход
 						</Menu.Item>
-					) : null}
-				</Menu.Dropdown>
-			</Menu>
+						<Menu.Item
+							component={Link}
+							to={transferNewUrl(account.id)}
+							onClick={(event) => event.stopPropagation()}
+						>
+							Перевод
+						</Menu.Item>
+						<Menu.Item
+							component={Link}
+							to={`/dictionaries/categories/${account.id}`}
+							onClick={(event) => event.stopPropagation()}
+						>
+							Статьи
+						</Menu.Item>
+						{account.isMaster === true ? (
+							<Menu.Item
+								c="red"
+								onClick={(event) => {
+									event.stopPropagation();
+									onDelete(account);
+								}}
+							>
+								Удалить
+							</Menu.Item>
+						) : null}
+					</Menu.Dropdown>
+				</Menu>
+			</Group>
 		</Group>
 	);
 }

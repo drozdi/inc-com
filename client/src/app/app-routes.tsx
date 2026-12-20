@@ -14,14 +14,14 @@ import { SignOutPage } from '@/pages/auth/sign-out-page';
 
 import { SignUpPage } from '@/pages/auth/sign-up-page';
 
-import { CategoriesAccountPage } from '@/pages/categories/categories-account-page';
-
 import { CategoriesPage } from '@/pages/categories/categories-page';
+
+import { DictionariesPage } from '@/pages/dictionaries';
 
 import { BudgetPage } from '@/pages/budget/budget-page';
 import { ReportsPage } from '@/pages/reports/reports-page';
 import { SettingsPage } from '@/pages/settings/settings-page';
-import { ItemFormPage, ItemsListPage } from '@/pages/items';
+import { ItemFormPage } from '@/pages/items';
 
 import { MainPage } from '@/pages/main-page';
 
@@ -259,9 +259,9 @@ export function AppRouters() {
 					element: <Outlet />,
 					children: [
 						{ path: '', element: <Navigate to="/dictionaries/categories" replace /> },
-						{ path: 'categories', element: <CategoriesAccountPage /> },
-						{ path: 'categories/:id', element: <CategoriesPage /> },
-						{ path: 'items', element: <ItemsListPage /> },
+						{ path: 'categories', element: <DictionariesPage activeTab="categories" /> },
+						{ path: 'categories/:id', element: <DictionariesPage activeTab="categories" /> },
+						{ path: 'items', element: <DictionariesPage activeTab="items" /> },
 						{ path: 'items/new', element: <ItemFormPage /> },
 						{ path: 'items/:id', element: <ItemFormPage /> },
 					],

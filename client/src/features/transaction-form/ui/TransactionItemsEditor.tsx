@@ -11,14 +11,13 @@ import {
 	Stack,
 	Text,
 	TextInput,
-	TreeSelect,
 	useCombobox,
-	type TreeNodeData,
 } from '@mantine/core';
 import { keepPreviousData } from '@tanstack/react-query';
 import { useMemo, useRef } from 'react';
 import { FiPlus, FiTrash2 } from 'react-icons/fi';
-import { buildCategoryTree, type ArticleOption } from '../lib/category-tree';
+import type { ArticleOption } from '../lib/category-tree';
+import { CategoryTreePicker } from './CategoryTreePicker';
 
 interface TransactionItemsEditorProps {
 	items: ITransactionCreateItem[];
@@ -32,7 +31,6 @@ interface TransactionItemsEditorProps {
 interface TransactionItemRowProps {
 	item: ITransactionCreateItem;
 	categories: ArticleOption[];
-	categoryTree: TreeNodeData[];
 	disabled: boolean;
 	onUpdate: (patch: Partial<ITransactionCreateItem>) => void;
 	onRemove: () => void;
@@ -79,7 +77,6 @@ function draftName(item: ITransactionCreateItem): string {
 function TransactionItemRow({
 	item,
 	categories,
-	categoryTree,
 	disabled,
 	onUpdate,
 	onRemove,
@@ -128,20 +125,17 @@ function TransactionItemRow({
 
 	return (
 		<Group wrap="nowrap" gap={4} align="center">
-			<TreeSelect
-				size="xs"
-				data={categoryTree}
-				value={item.categoryId ? String(item.categoryId) : null}
-				onChange={(value) => {
-					onUpdate({ categoryId: value ? Number(value) : undefined });
-				}}
-				placeholder="Статья"
-				searchable
-				clearable
-				disabled={disabled}
-				nothingFoundMessage="Статьи не найдены"
-				style={{ flex: 1, minWidth: 0 }}
-			/>
+			<Box style={{ flex: 1, minWidth: 0 }}>
+				<CategoryTreePicker
+					size="xs"
+					data={categories}
+					value={item.categoryId ? String(item.categoryId) : null}
+					onChange={(val) => onUpdate({ categoryId: val ? Number(val) : undefined })}
+					placeholder="Статья"
+					clearable
+					disabled={disabled}
+				/>
+			</Box>
 			<Box style={{ flex: 1.4, minWidth: 0 }}>
 				<Combobox
 					store={combobox}
@@ -239,7 +233,6 @@ export function TransactionItemsEditor({
 	disabled = false,
 	onApplyTotal,
 }: TransactionItemsEditorProps) {
-	const categoryTree = useMemo(() => buildCategoryTree(categories), [categories]);
 	const rowIdsRef = useRef<string[]>([]);
 	const rowSeqRef = useRef(0);
 
@@ -285,7 +278,6 @@ export function TransactionItemsEditor({
 						key={rowKey(index)}
 						item={item}
 						categories={categories}
-						categoryTree={categoryTree}
 						disabled={disabled}
 						onUpdate={(patch) => updateItem(index, patch)}
 						onRemove={() => removeItem(index)}

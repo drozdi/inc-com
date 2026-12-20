@@ -13,6 +13,7 @@ import {
 	useFnsCredentialsQuery,
 	useFnsReceiptFetch,
 	useFnsReceiptPreview,
+	type FnsReceiptItem,
 	type FnsReceiptPayload,
 } from '@/entities/fns';
 import { QrScannerModal } from '@/features/qr-scanner';
@@ -48,7 +49,6 @@ import {
 	Stack,
 	Text,
 	TextInput,
-	TreeSelect,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useQuery } from '@tanstack/react-query';
@@ -57,8 +57,9 @@ import dayjs from 'dayjs';
 import { isNotEmpty, useForm } from '@mantine/form';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { buildCategoryTree } from '../lib/category-tree';
+import { TbQrcode } from 'react-icons/tb';
 import { uniqueByValue } from '@/shared/lib/unique-by-value';
+import { CategoryTreePicker } from './CategoryTreePicker';
 import { TransactionItemsEditor } from './TransactionItemsEditor';
 import classes from './transaction-form.module.css';
 
@@ -119,6 +120,7 @@ export function TransactionForm({
 	onSuccess,
 }: TransactionFormProps) {
 	const [searchParams] = useSearchParams();
+	const amountInputRef = useRef<HTMLInputElement>(null);
 	const [qrOpened, setQrOpened] = useState(searchParams.get('scan') === '1');
 	const [receiptJson, setReceiptJson] = useState<Record<string, unknown> | null>(null);
 	const [receiptOpened, setReceiptOpened] = useState(false);
@@ -228,7 +230,6 @@ export function TransactionForm({
 			),
 		[categoriesData?.items, type],
 	);
-	const categoryTree = useMemo(() => buildCategoryTree(categoryOptions), [categoryOptions]);
 	const visibleRecent = useMemo(
 		() =>
 			(recentQuery.data ?? [])
@@ -310,6 +311,17 @@ export function TransactionForm({
 			form.setFieldValue('accountId', String(defaultAccountId));
 		}
 	}, [transactionData, id, defaultAccountId]);
+
+	useEffect(() => {
+		if (id || searchParams.get('scan') === '1') {
+			return;
+		}
+		const timer = window.setTimeout(() => {
+			amountInputRef.current?.focus();
+			amountInputRef.current?.select();
+		}, 0);
+		return () => window.clearTimeout(timer);
+	}, [id, type, searchParams]);
 
 	useEffect(() => {
 		if (!id || appliedStoredRef.current || !categoriesData) {
@@ -396,13 +408,7 @@ export function TransactionForm({
 	}
 
 	function applyReceiptItems(
-		items: Array<{
-			itemId: number;
-			itemName: string;
-			quantity: string;
-			price: string;
-			categoryId?: number;
-		}>,
+		items: FnsReceiptItem[],
 		ticket: Record<string, unknown>,
 	) {
 		if (items.length) {
@@ -621,10 +627,23 @@ export function TransactionForm({
 				{...form.getInputProps('amount')}
 				required
 				w="100%"
+				ref={amountInputRef}
 				data-autofocus
 				rightSection={<Text size="sm">{currencyLabel}</Text>}
 				rightSectionWidth={48}
 			/>
+			{isExpense ? (
+				<Button
+					type="button"
+					variant="light"
+					size="sm"
+					leftSection={<TbQrcode size={16} />}
+					onClick={() => setQrOpened(true)}
+					w={{ base: '100%', sm: 'fit-content' }}
+				>
+					Сканировать чек
+				</Button>
+			) : null}
 			<Select
 				label="Счёт"
 				data={accountOptions}
@@ -659,18 +678,15 @@ export function TransactionForm({
 					))}
 				</Group>
 			) : null}
-			<TreeSelect
+			<CategoryTreePicker
 				label="Статья"
-				data={categoryTree}
-				key={`category-${accountId}`}
-				{...categoryIdProps}
-				searchable
-				allowDeselect={false}
+				data={categoryOptions}
+				value={form.values.categoryId}
+				onChange={(val) => form.setFieldValue('categoryId', val)}
 				required
 				disabled={accountId <= 0}
 				placeholder={accountId <= 0 ? 'Сначала выберите счёт' : 'Без категории'}
-				nothingFoundMessage="Статьи не найдены"
-				w="100%"
+				error={categoryIdProps.error}
 			/>
 			<DateTimePicker
 				label="Дата"

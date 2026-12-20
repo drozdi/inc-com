@@ -7,11 +7,11 @@ import {
 	TbChartPie,
 	TbHistory,
 	TbHome,
+	TbChevronDown,
 	TbPlus,
 	TbReceipt,
 	TbSettings,
 	TbWallet,
-	TbArrowBigDownLines,
 	TbArrowBigUpLines,
 	TbArrowsExchange,
 } from 'react-icons/tb';
@@ -64,43 +64,51 @@ const navItems: NavItem[] = [
 
 export function AddMenu() {
 	return (
-		<Menu position="bottom-end" shadow="sm">
-			<Menu.Target>
-				<Button size="sm" leftSection={<TbPlus size={16} />}>
-					Добавить
-				</Button>
-			</Menu.Target>
-			<Menu.Dropdown>
-				<Menu.Item
-					component={Link}
-					to={transactionNewUrl('expense')}
-					leftSection={<TbArrowBigDownLines size={16} />}
-				>
-					Расход
-				</Menu.Item>
-				<Menu.Item
-					component={Link}
-					to={transactionNewUrl('income')}
-					leftSection={<TbArrowBigUpLines size={16} />}
-				>
-					Доход
-				</Menu.Item>
-				<Menu.Item
-					component={Link}
-					to={transferNewUrl()}
-					leftSection={<TbArrowsExchange size={16} />}
-				>
-					Перевод
-				</Menu.Item>
-				<Menu.Item
-					component={Link}
-					to={`${transactionNewUrl('expense')}&scan=1`}
-					leftSection={<TbReceipt size={16} />}
-				>
-					Сканировать чек
-				</Menu.Item>
-			</Menu.Dropdown>
-		</Menu>
+		<Button.Group>
+			<Button
+				component={Link}
+				to={transactionNewUrl('expense')}
+				size="sm"
+				leftSection={<TbPlus size={16} />}
+			>
+				Расход
+			</Button>
+			<Menu position="bottom-end" shadow="sm">
+				<Menu.Target>
+					<Button
+						size="sm"
+						px={8}
+						aria-label="Другие типы операций"
+						style={{ borderLeft: '1px solid rgba(255, 255, 255, 0.25)' }}
+					>
+						<TbChevronDown size={16} />
+					</Button>
+				</Menu.Target>
+				<Menu.Dropdown>
+					<Menu.Item
+						component={Link}
+						to={transactionNewUrl('income')}
+						leftSection={<TbArrowBigUpLines size={16} />}
+					>
+						Доход
+					</Menu.Item>
+					<Menu.Item
+						component={Link}
+						to={transferNewUrl()}
+						leftSection={<TbArrowsExchange size={16} />}
+					>
+						Перевод
+					</Menu.Item>
+					<Menu.Item
+						component={Link}
+						to={`${transactionNewUrl('expense')}&scan=1`}
+						leftSection={<TbReceipt size={16} />}
+					>
+						Сканировать чек
+					</Menu.Item>
+				</Menu.Dropdown>
+			</Menu>
+		</Button.Group>
 	);
 }
 

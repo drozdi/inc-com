@@ -1,7 +1,9 @@
 import { InOutLink } from '@/features/auth/in-out-link';
 import { PersonalLink } from '@/features/lk/personal-link';
+import { MobileBottomNav } from '@/features/menu/mobile-bottom-nav';
 import { AddMenu, MainMenu } from '@/features/menu/sidebar';
 import { useBreakpoint } from '@/shared/hooks';
+import { transactionNewUrl } from '@/shared/lib/transaction-url';
 import { $setting } from '@/shared/setting';
 import { Title } from '@/shared/ui';
 import {
@@ -9,14 +11,13 @@ import {
 	AppShell,
 	Box,
 	Burger,
-	Button,
 	Container,
 	Divider,
 	Group,
 	ScrollArea,
 } from '@mantine/core';
 import { useEffect, useMemo } from 'react';
-import { TbArrowBarLeft, TbArrowBarRight, TbArrowLeft } from 'react-icons/tb';
+import { TbArrowBarLeft, TbArrowBarRight, TbArrowLeft, TbReceipt } from 'react-icons/tb';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ThemeBtn } from './components/theme-btn';
 import { useStoreTemplate } from '@/shared/stores/template';
@@ -98,12 +99,22 @@ export function MainLayout() {
 						</Title>
 						<Template.Slot name="header" />
 					</Group>
-					<Group wrap="nowrap" gap="xs" style={{ flexShrink: 0 }}>
+					<Group wrap="nowrap" gap="xs" visibleFrom="sm" style={{ flexShrink: 0 }}>
 						<AddMenu />
 						<PersonalLink />
 						<InOutLink />
 						<ThemeBtn />
 					</Group>
+					<ActionIcon
+						component={Link}
+						to={`${transactionNewUrl('expense')}&scan=1`}
+						variant="light"
+						size="lg"
+						hiddenFrom="sm"
+						aria-label="Сканировать чек"
+					>
+						<TbReceipt size={20} />
+					</ActionIcon>
 				</Group>
 			</AppShell.Header>
 			<AppShell.Navbar>
@@ -121,39 +132,34 @@ export function MainLayout() {
 						onNavigate={closeMobile}
 					/>
 				</AppShell.Section>
-				<AppShell.Section p="xs"></AppShell.Section>
-			</AppShell.Navbar>			<AppShell.Main>
+				<AppShell.Section p="xs" hiddenFrom="sm">
+					<Divider mb="xs" />
+					<Group justify="space-between" wrap="nowrap">
+						<PersonalLink />
+						<ThemeBtn />
+						<InOutLink />
+					</Group>
+				</AppShell.Section>
+			</AppShell.Navbar>
+			<AppShell.Main>
 				<ScrollArea
 					h={`calc(100vh - var(--app-shell-header-height, 0px) - var(--app-shell-footer-height, 0px))`}
 				>
-					<Container size="xl" p="md">
+					<Container
+						size="xl"
+						p="md"
+						pb={{
+							base: hasFooter
+								? 'calc(140px + env(safe-area-inset-bottom, 0px))'
+								: 'calc(84px + env(safe-area-inset-bottom, 0px))',
+							sm: 'md',
+						}}
+					>
 						<Outlet />
 					</Container>
 				</ScrollArea>
 			</AppShell.Main>
-			{breakpoint ? (
-				<Group
-					justify="space-around"
-					hiddenFrom="sm"
-					style={{
-						position: 'fixed',
-						left: 0,
-						right: 0,
-						bottom: hasFooter ? 60 : 0,
-						zIndex: 5,
-						background: 'var(--mantine-color-body)',
-						borderTop: '1px solid var(--mantine-color-default-border)',
-						paddingBottom: 'env(safe-area-inset-bottom)',
-					}}
-					py={6}
-				>
-					<Button component={Link} to="/" variant="subtle" size="compact-sm">Обзор</Button>
-					<Button component={Link} to="/journal" variant="subtle" size="compact-sm">Журнал</Button>
-					<Button component={Link} to="/operation/new?type=expense" size="compact-sm">＋</Button>
-					<Button component={Link} to="/budget" variant="subtle" size="compact-sm">Бюджет</Button>
-					<Button component={Link} to="/settings" variant="subtle" size="compact-sm">Ещё</Button>
-				</Group>
-			) : null}
+			{breakpoint ? <MobileBottomNav hasFooter={hasFooter} /> : null}
 			{hasFooter ? <AppShell.Footer
 				px="md"
 				style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}
