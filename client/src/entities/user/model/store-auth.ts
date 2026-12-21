@@ -1,4 +1,5 @@
 import { api } from '@/shared/api';
+import { clearUserSession } from '@/shared/lib/clear-user-session';
 import { canAccessInccomFromRoles } from '@/shared/lib/inccom-access';
 import { notification } from '@/shared/notification';
 import { getterZustandMiddleware } from '@/shared/stores';
@@ -26,6 +27,7 @@ export const useStoreAuth = create<IStoreAuth>(
 				isLoading: false,
 			});
 			api.clearTokens();
+			clearUserSession();
 		},
 		async load() {
 			const hasTokens = !!api.getRefreshToken() && !!api.getAccessToken();
@@ -60,10 +62,12 @@ export const useStoreAuth = create<IStoreAuth>(
 				const me = await requestAuthMe();
 				if (!canAccessInccomFromRoles(me.roles)) {
 					api.clearTokens();
+					clearUserSession();
 					notification.error('Нет доступа к приложению «Доходы и расходы»');
 					set({ isLoading: false });
 					return false;
 				}
+				clearUserSession();
 				set({
 					isAuthenticated: true,
 					isLoading: false,

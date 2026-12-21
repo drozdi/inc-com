@@ -6,7 +6,7 @@ import {
 } from '@/entities/transaction-category';
 import { notification } from '@/shared/notification';
 import { getErrorMessage } from '@/shared/utils/error';
-import { ActionIcon, Button, Group, Select, TagsInput, Text, TextInput } from '@mantine/core';
+import { ActionIcon, Button, Group, Select, SimpleGrid, TagsInput, Text, TextInput } from '@mantine/core';
 import axios from 'axios';
 import { useState } from 'react';
 import { TbFileLike, TbLock } from 'react-icons/tb';
@@ -35,7 +35,6 @@ export function CategotyItem({
 		{ enabled: replaceMode && Boolean(category.account_id) },
 	);
 	const [label, setLabel] = useState(category.label);
-	const [alias, setAlias] = useState(category.alias ?? '');
 	const [keywords, setKeywords] = useState<string[]>(splitKeywords(category.keywords));
 	const isSaving = updateMutation.isPending || deleteMutation.isPending;
 
@@ -45,7 +44,6 @@ export function CategotyItem({
 				id: category.id,
 				account_id: category.account_id,
 				label: label.trim(),
-				alias,
 				keywords: keywords.join(', '),
 			});
 			setEdit(false);
@@ -113,43 +111,35 @@ export function CategotyItem({
 	if (isEdit) {
 		return (
 			<div style={{ flex: 1, minWidth: 0 }}>
-				<Group wrap="nowrap" gap="xs" align="center">
-					<TextInput
-						style={{ flex: 1 }}
-						placeholder="Название"
-						value={label}
-						onChange={({ target }) => setLabel(target.value)}
-						onKeyDown={(event) => {
-							if (event.key === 'Enter') {
-								void handlerSave();
-							}
-						}}
-					/>
-					<TextInput
-						style={{ flex: 1 }}
-						placeholder="От банка"
-						value={alias}
-						onChange={({ target }) => setAlias(target.value)}
-					/>
+				<Group wrap="nowrap" gap="xs" align="flex-start">
+					<SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" style={{ flex: 1 }}>
+						<TextInput
+							placeholder="Название"
+							value={label}
+							onChange={({ target }) => setLabel(target.value)}
+							onKeyDown={(event) => {
+								if (event.key === 'Enter') {
+									void handlerSave();
+								}
+							}}
+						/>
+						<TagsInput
+							placeholder="Ключевые слова"
+							value={keywords}
+							onChange={setKeywords}
+							clearable
+						/>
+					</SimpleGrid>
 					<ActionIcon loading={isSaving} color="green" onClick={() => void handlerSave()}>
 						<TbFileLike />
 					</ActionIcon>
 				</Group>
-				<TagsInput
-					mt={6}
-					w="100%"
-					placeholder="Ключевые слова"
-					value={keywords}
-					onChange={setKeywords}
-					clearable
-				/>
 			</div>
 		);
 	}
 
 	const words = splitKeywords(category.keywords).join(', ');
-	const bank = category.alias?.trim() ?? '';
-	const line = `${category.label}${words ? ` (${words})` : ''}${bank ? ` "${bank}"` : ''}`;
+	const line = `${category.label}${words ? ` (${words})` : ''}`;
 
 	return (
 		<div style={{ flex: 1, minWidth: 0 }}>
@@ -165,7 +155,6 @@ export function CategotyItem({
 						loading={isSaving}
 						onClick={() => {
 							setLabel(category.label);
-							setAlias(category.alias ?? '');
 							setKeywords(splitKeywords(category.keywords));
 							setEdit(true);
 						}}

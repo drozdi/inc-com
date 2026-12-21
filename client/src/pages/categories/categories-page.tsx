@@ -2,22 +2,32 @@ import { CategotyAdd } from '@/features/category/add';
 import { CategoryList } from '@/features/category/list';
 import { CategoryCopyModal } from '@/features/category-copy';
 import { Template } from '@/layouts';
-import { Button, CloseButton, Group, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
-import { useState } from 'react';
+import {
+	Button,
+	CloseButton,
+	Group,
+	SegmentedControl,
+	Stack,
+	TextInput,
+} from '@mantine/core';
+import { useState, type ReactNode } from 'react';
 import { TbSearch } from 'react-icons/tb';
 import { useParams } from 'react-router-dom';
 
 export function CategoriesPage({
 	embedded = false,
 	accountId: propAccountId,
+	toolbarStart,
 }: {
 	embedded?: boolean;
 	accountId?: number;
+	toolbarStart?: ReactNode;
 }) {
 	const { id } = useParams();
 	const accountId = propAccountId ?? Number(id);
 	const [copyOpen, setCopyOpen] = useState(false);
 	const [search, setSearch] = useState('');
+	const [type, setType] = useState<'expense' | 'income'>('expense');
 
 	if (!accountId || Number.isNaN(accountId)) {
 		return null;
@@ -27,44 +37,46 @@ export function CategoriesPage({
 		<>
 			{embedded ? null : <Template.Title>Статьи</Template.Title>}
 			<Stack gap="md">
-				<Group justify="space-between" align="center" wrap="wrap" gap="sm">
-					<Button variant="default" w="fit-content" onClick={() => setCopyOpen(true)}>
+				<Group align="center" wrap="wrap" gap="sm">
+					{toolbarStart}
+					<SegmentedControl
+						value={type}
+						onChange={(value) => setType(value === 'income' ? 'income' : 'expense')}
+						data={[
+							{ value: 'expense', label: 'Расход' },
+							{ value: 'income', label: 'Доход' },
+						]}
+					/>
+					<Button variant="default" onClick={() => setCopyOpen(true)}>
 						Копировать на другой счёт
 					</Button>
-					<TextInput
-						placeholder="Поиск статьи по названию или ключевым словам"
-						value={search}
-						onChange={(event) => setSearch(event.currentTarget.value)}
-						leftSection={<TbSearch size={16} />}
-						rightSection={
-							search ? (
-								<CloseButton
-									size="sm"
-									aria-label="Очистить поиск"
-									onClick={() => setSearch('')}
-								/>
-							) : null
-						}
-						w={{ base: '100%', sm: 360 }}
-					/>
 				</Group>
-				<SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
-					<Stack gap="sm">
-						<Text fw={600}>Расходы</Text>
-						<CategotyAdd account_id={accountId} type="expense" />
-						<CategoryList account_id={accountId} type="expense" search={search} />
-					</Stack>
-					<Stack gap="sm">
-						<Text fw={600}>Доходы</Text>
-						<CategotyAdd account_id={accountId} type="income" />
-						<CategoryList account_id={accountId} type="income" search={search} />
-					</Stack>
-				</SimpleGrid>
+				<TextInput
+					placeholder="Поиск статьи по названию или ключевым словам"
+					value={search}
+					onChange={(event) => setSearch(event.currentTarget.value)}
+					leftSection={<TbSearch size={16} />}
+					rightSection={
+						search ? (
+							<CloseButton
+								size="sm"
+								aria-label="Очистить поиск"
+								onClick={() => setSearch('')}
+							/>
+						) : null
+					}
+					w="100%"
+				/>
+				<Stack gap="sm">
+					<CategotyAdd account_id={accountId} type={type} />
+					<CategoryList account_id={accountId} type={type} search={search} />
+				</Stack>
 			</Stack>
 			<CategoryCopyModal
 				opened={copyOpen}
 				onClose={() => setCopyOpen(false)}
 				defaultSourceAccountId={accountId}
+				defaultType={type}
 			/>
 		</>
 	);

@@ -55,10 +55,15 @@ function catalogLabel(item: { name: string; unit: string | null }): string {
 }
 
 function keywordsOf(category: ArticleOption | undefined): string[] {
-	return (category?.keywords ?? '')
+	const words = (category?.keywords ?? '')
 		.split(/[,;\n]+/)
 		.map((part) => part.trim().toLowerCase())
 		.filter(Boolean);
+	const label = category?.label.trim().toLowerCase() ?? '';
+	if (label) {
+		words.push(label);
+	}
+	return words;
 }
 
 function matchesArticle(name: string, category: ArticleOption | undefined): boolean {

@@ -393,6 +393,10 @@ export function TransactionForm({
 				.split(/[,;\n]/)
 				.map((word) => word.trim().toLowerCase())
 				.filter(Boolean);
+			const label = category.label.trim().toLowerCase();
+			if (label) {
+				words.push(label);
+			}
 			for (const word of words) {
 				if (haystack.includes(word) && (best === null || word.length > best.length)) {
 					best = { id: category.id, length: word.length };

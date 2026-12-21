@@ -6,6 +6,7 @@ import {
 import { useStoreCategories } from '@/entities/transaction-category';
 import { useStoreAuth, useStoreUserProfile } from '@/entities/user';
 import { queryClient } from '@/shared/api';
+import { clearUserSession } from '@/shared/lib/clear-user-session';
 import { hydrateThemeFromServer } from '@/shared/lib/theme';
 import { Loading } from '@/shared/ui';
 import { useMantineColorScheme } from '@mantine/core';
@@ -22,7 +23,7 @@ export function AppLoader({ children }: { children: React.ReactNode }) {
 
 	useEffect(() => {
 		if (!isAuthenticated) {
-			useStoreUserProfile.getState().reset();
+			clearUserSession();
 			return;
 		}
 		void useStoreUserProfile.getState().load(true);

@@ -96,31 +96,38 @@ export function DictionariesPage({ activeTab }: { activeTab: 'categories' | 'ite
 						</Stack>
 					) : (
 						<Stack gap="md">
-							<Select
-								label="Счёт"
-								data={accountOptions}
-								value={selectedAccountId ? String(selectedAccountId) : null}
-								onChange={(value) => {
-									if (value) {
-										navigate(`/dictionaries/categories/${value}`, { replace: true });
-									}
-								}}
-								searchable
-								allowDeselect={false}
-								renderOption={renderAccountSelectOption}
-								leftSection={
-									<AccountColorDot
-										color={getAccountOptionColor(
-											accountOptions,
-											selectedAccountId ? String(selectedAccountId) : null,
-										)}
-									/>
-								}
-								leftSectionPointerEvents="none"
-								w={{ base: '100%', sm: 320 }}
-							/>
 							{selectedAccountId ? (
-								<CategoriesPage key={selectedAccountId} accountId={selectedAccountId} embedded />
+								<CategoriesPage
+									key={selectedAccountId}
+									accountId={selectedAccountId}
+									embedded
+									toolbarStart={
+										<Select
+											aria-label="Счёт"
+											placeholder="Счёт"
+											data={accountOptions}
+											value={String(selectedAccountId)}
+											onChange={(value) => {
+												if (value) {
+													navigate(`/dictionaries/categories/${value}`, { replace: true });
+												}
+											}}
+											searchable
+											allowDeselect={false}
+											renderOption={renderAccountSelectOption}
+											leftSection={
+												<AccountColorDot
+													color={getAccountOptionColor(
+														accountOptions,
+														String(selectedAccountId),
+													)}
+												/>
+											}
+											leftSectionPointerEvents="none"
+											w={{ base: '100%', sm: 280 }}
+										/>
+									}
+								/>
 							) : null}
 						</Stack>
 					)}
