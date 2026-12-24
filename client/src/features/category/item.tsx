@@ -111,7 +111,7 @@ export function CategotyItem({
 	if (isEdit) {
 		return (
 			<div style={{ flex: 1, minWidth: 0 }}>
-				<Group wrap="nowrap" gap="xs" align="flex-start">
+				<Group wrap="nowrap" gap="xs" align="center">
 					<SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" style={{ flex: 1 }}>
 						<TextInput
 							placeholder="Название"

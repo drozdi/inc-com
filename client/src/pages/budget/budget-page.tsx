@@ -101,7 +101,8 @@ export function BudgetPage() {
 			<Template.Title>Бюджет</Template.Title>
 			<Stack maw={720}>
 				<Select
-					label="Счёт"
+					aria-label="Счёт"
+					placeholder="Счёт"
 					data={options}
 					value={accountId}
 					onChange={(value) => writeBudgetParams({ account: value })}

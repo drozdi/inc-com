@@ -8,6 +8,6 @@ export const defaultAccount: IAccount = {
 	balance: 0,
 	type: '',
 	color: '',
-	icon: '',
+	icon: 'cards',
 	currency: 'RUB',
 };

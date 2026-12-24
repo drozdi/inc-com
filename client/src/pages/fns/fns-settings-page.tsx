@@ -79,7 +79,19 @@ export function FnsSettingsPage({ hideTitle = false }: { hideTitle?: boolean }) 
 					Подтвердите телефон из приложения «Проверка чеков». Пароль не хранится: после SMS
 					остаётся только токен обновления сессии.
 				</Text>
-				{configured ? (
+				{credentialsQuery.isError ? (
+					<Alert color="red" title="Не удалось получить статус ФНС">
+						{getErrorMessage(credentialsQuery.error, 'Проверьте связь с сервером')}
+						<Button
+							mt="sm"
+							size="xs"
+							variant="light"
+							onClick={() => void credentialsQuery.refetch()}
+						>
+							Повторить
+						</Button>
+					</Alert>
+				) : configured ? (
 					<Alert color="green" title="Привязан номер">
 						{phone}
 					</Alert>

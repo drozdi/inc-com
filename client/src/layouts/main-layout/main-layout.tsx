@@ -48,7 +48,7 @@ export function MainLayout() {
 			header={{ height: { base: 60, md: 70, lg: 80 } }}
 			footer={hasFooter ? { height: 60 } : { height: 0 }}
 			navbar={{
-				width: desktopOpened ? 300 : 64,
+				width: desktopOpened ? 256 : 64,
 				breakpoint: 'sm',
 				collapsed: {
 					mobile: !mobileOpened,

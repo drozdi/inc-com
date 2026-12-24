@@ -2,11 +2,7 @@ import { useAccountsQuery, useEnumsTypeAccount } from '@/entities/account';
 import { Template } from '@/layouts';
 import { CategoriesPage } from '@/pages/categories/categories-page';
 import { ItemsListPage } from '@/pages/items/items-list-page';
-import { userDataApi } from '@/shared/api';
-import {
-	DEFAULT_ACCOUNT_CODE,
-	parseDefaultAccountId,
-} from '@/shared/lib/default-account';
+import { readDefaultAccountId } from '@/shared/lib/default-account';
 import {
 	AccountColorDot,
 	buildAccountSelectOptions,
@@ -32,11 +28,10 @@ export function DictionariesPage({ activeTab }: { activeTab: 'categories' | 'ite
 
 	useEffect(() => {
 		let cancelled = false;
-		void userDataApi
-			.getOptional(DEFAULT_ACCOUNT_CODE)
-			.then((row) => {
+		void readDefaultAccountId()
+			.then((id) => {
 				if (!cancelled) {
-					setDefaultAccountId(parseDefaultAccountId(row?.value));
+					setDefaultAccountId(id);
 					setDefaultLoaded(true);
 				}
 			})

@@ -9,6 +9,13 @@ use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
 class Kernel extends BaseKernel
 {
     use MicroKernelTrait;
+
+    public function __construct(string $environment, bool $debug)
+    {
+        require_once __DIR__.'/bcmath_polyfill.php';
+        parent::__construct($environment, $debug);
+    }
+
         protected function configureRoutes(RoutingConfigurator $routes): void {
         $routes->import('../../config/{routes}/'.$this->environment.'/*.yaml');
         $routes->import('../../config/{routes}/*.yaml');

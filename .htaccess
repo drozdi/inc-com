@@ -24,7 +24,7 @@ RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 RewriteRule ^(?:\.git|vendor|server/(?!public/)) - [F,L]
 
 # Symfony API и uploads
-RewriteRule ^(?:api|uploads)(?:/.*)?$ server/public/index.php [L,QSA]
+RewriteRule ^(?:api|uploads)(?:/.*)?$ server/public/api.php [L,QSA]
 
 # Главная: корень репозитория — каталог, без этого Apache отдаёт Index of /
 RewriteRule ^$ client/dist/index.html [L]

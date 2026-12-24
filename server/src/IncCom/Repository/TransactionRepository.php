@@ -144,7 +144,8 @@ class TransactionRepository extends \AbstractRepository
     {
         $idsQuery = $this->getQueryBuilder($filters, [], 0, 0, 'en');
         $idsQuery->resetDQLPart('orderBy');
-        $idsQuery->select('DISTINCT en.id AS id');
+        $idsQuery->select('en.id AS id');
+        $idsQuery->distinct();
         $ids = array_map(static fn (array $row): int => (int) $row['id'], $idsQuery->getQuery()->getScalarResult());
         if ($ids === []) {
             return [];

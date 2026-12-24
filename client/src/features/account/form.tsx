@@ -5,6 +5,7 @@ import {
 	useAccountUpdate,
 	useEnumsCurrency,
 	useEnumsTypeAccount,
+	SelectIcons,
 } from '@/entities/account';
 import { Template } from '@/layouts';
 import {
@@ -138,6 +139,11 @@ export function AccountForm({ id }: AccountFormProps) {
 					{...form.getInputProps('balance')}
 				/>
 			)}
+			<SelectIcons
+				value={form.values.icon}
+				color={form.values.color}
+				onChange={(value) => form.setFieldValue('icon', value)}
+			/>
 			<ColorInput
 				label="Цвет"
 				format="hex"

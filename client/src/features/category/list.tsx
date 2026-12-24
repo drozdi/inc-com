@@ -1,95 +1,92 @@
 import {
 	buildTransactionCategoriesQueryParams,
 	useTransactionCategoriesQuery,
-	useTransactionCategoryUpdate,
+	useTransactionCategoryReorder,
 } from '@/entities/transaction-category';
 import { useAccountQuery } from '@/entities/account';
 import { useStoreUserProfile } from '@/entities/user';
 import { notification } from '@/shared/notification';
 import { getErrorMessage } from '@/shared/utils/error';
 import { filterCategoryTreeNodes } from '@/shared/lib/category-tree-filter';
-import { Box, Group, Loader, Stack, Text, Tooltip, type StackProps } from '@mantine/core';
-import { useEffect, useMemo, useState, type DragEvent } from 'react';
-import { TbChevronDown, TbChevronRight, TbGripVertical } from 'react-icons/tb';
+import {
+	DndContext,
+	DragOverlay,
+	PointerSensor,
+	closestCenter,
+	pointerWithin,
+	useDroppable,
+	useSensor,
+	useSensors,
+	type CollisionDetection,
+	type DragEndEvent,
+	type DragMoveEvent,
+	type DragOverEvent,
+	type DragStartEvent,
+	type UniqueIdentifier,
+} from '@dnd-kit/core';
+import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { ActionIcon, Box, Button, Group, Loader, Stack, Text, type StackProps } from '@mantine/core';
+import { useDebouncedCallback } from '@mantine/hooks';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes } from 'react';
+import { TbChevronDown, TbChevronRight, TbGripVertical, TbSortAscending, TbArrowDown, TbArrowUp } from 'react-icons/tb';
 import { CategotyItem } from './item';
+import {
+	applySiblingOrder,
+	buildReorderPayload,
+	moveSibling,
+	normalizeParentId,
+	siblingsOf,
+	sortTreeAlphabetically,
+} from './order';
 import classes from './category-list.module.css';
 
-interface SortableCategoryRowProps {
+const INDENT = 16;
+const ROOT_DROP_ID = 'category-root-drop';
+const REORDER_DEBOUNCE_MS = 400;
+
+type FlatRow = { category: ICategory; depth: number };
+
+interface CategoryRowViewProps {
 	category: ICategory;
-	index: number;
-	canDrag: boolean;
-	draggedId: number | null;
-	dropTargetIndex: number | null;
-	isSaving: boolean;
-	onDragStart: (categoryId: number) => void;
-	onDragEnd: () => void;
-	onDragOver: (index: number) => void;
-	onDragLeave: (index: number) => void;
 	depth: number;
 	hasChildren: boolean;
 	expanded: boolean;
+	canDrag: boolean;
+	canMoveUp?: boolean;
+	canMoveDown?: boolean;
+	isDragging?: boolean;
+	isOverlay?: boolean;
 	onToggle: (categoryId: number) => void;
-	onDropSibling: (index: number) => void;
-	onDropChild: (categoryId: number) => void;
+	onMove?: (categoryId: number, direction: -1 | 1) => void;
+	handleProps?: HTMLAttributes<HTMLDivElement>;
+	style?: CSSProperties;
+	setNodeRef?: (node: HTMLElement | null) => void;
 }
 
-function SortableCategoryRow({
+function CategoryRowView({
 	category,
-	index,
-	canDrag,
-	draggedId,
-	dropTargetIndex,
-	isSaving,
-	onDragStart,
-	onDragEnd,
-	onDragOver,
-	onDragLeave,
 	depth,
 	hasChildren,
 	expanded,
+	canDrag,
+	canMoveUp = false,
+	canMoveDown = false,
+	isDragging = false,
+	isOverlay = false,
 	onToggle,
-	onDropSibling,
-	onDropChild,
-}: SortableCategoryRowProps) {
-	const isDragging = draggedId === category.id;
-	const isDropTarget = dropTargetIndex === index && draggedId !== category.id;
-
-	function handleDragStart(event: DragEvent<HTMLDivElement>) {
-		if (!canDrag || isSaving) {
-			event.preventDefault();
-			return;
-		}
-		event.dataTransfer.effectAllowed = 'move';
-		event.dataTransfer.setData('text/plain', String(category.id));
-		onDragStart(category.id);
-	}
-
-	function handleDragOver(event: DragEvent<HTMLDivElement>) {
-		if (draggedId === null || draggedId === category.id) {
-			return;
-		}
-		event.preventDefault();
-		event.dataTransfer.dropEffect = 'move';
-		onDragOver(index);
-	}
-
-	function handleDrop(event: DragEvent<HTMLDivElement>) {
-		event.preventDefault();
-		event.stopPropagation();
-		onDropChild(category.id);
-	}
-
+	onMove,
+	handleProps,
+	style,
+	setNodeRef,
+}: CategoryRowViewProps) {
 	return (
 		<Box
-			className={`${classes['row']} ${isDragging ? classes['rowDragging'] : ''} ${isDropTarget ? classes['rowDropTarget'] : ''}`}
-			draggable={canDrag && !isSaving}
-			onDragStart={handleDragStart}
-			onDragEnd={onDragEnd}
-			onDragOver={handleDragOver}
-			onDragLeave={() => onDragLeave(index)}
-			onDrop={handleDrop}
+			ref={setNodeRef}
+			style={style}
+			className={`${isOverlay ? classes['rowOverlay'] : classes['row']} ${isDragging ? classes['rowDragging'] : ''}`}
 		>
-			<Group wrap="nowrap" gap={4} style={{ paddingLeft: depth * 16 }}>
+			<Group wrap="nowrap" gap={4} style={{ paddingLeft: depth * INDENT }}>
 				{hasChildren ? (
 					<Box
 						component="button"
@@ -107,28 +104,171 @@ function SortableCategoryRow({
 					<Box className={classes['toggleSpacer']} />
 				)}
 				{canDrag && (
-					<Tooltip label="На значок — рядом, на строку — вложить">
-						<Box
-							className={classes['dragHandle']}
-							aria-hidden
-							onDragOver={handleDragOver}
-							onDrop={(event) => {
-								event.preventDefault();
-								event.stopPropagation();
-								onDropSibling(index);
-							}}
-						>
-							<TbGripVertical size={16} />
-						</Box>
-					</Tooltip>
+					<Box
+						className={classes['dragHandle']}
+						aria-label="Переместить"
+						{...handleProps}
+					>
+						<TbGripVertical size={16} />
+					</Box>
 				)}
+				{canDrag && !isOverlay ? (
+					<Group gap={0} wrap="nowrap" className={classes['sortButton']}>
+						<ActionIcon
+							size="sm"
+							variant="subtle"
+							aria-label="Выше"
+							disabled={!canMoveUp}
+							onClick={() => onMove?.(category.id, -1)}
+						>
+							<TbArrowUp size={14} />
+						</ActionIcon>
+						<ActionIcon
+							size="sm"
+							variant="subtle"
+							aria-label="Ниже"
+							disabled={!canMoveDown}
+							onClick={() => onMove?.(category.id, 1)}
+						>
+							<TbArrowDown size={14} />
+						</ActionIcon>
+					</Group>
+				) : null}
 				<Box style={{ flex: 1, minWidth: 0 }}>
-					<CategotyItem category={category} canManage={canDrag} />
+					<CategotyItem category={category} canManage={canDrag && !isOverlay} />
 				</Box>
 			</Group>
 		</Box>
 	);
 }
+
+function SortableCategoryRow({
+	category,
+	depth,
+	hasChildren,
+	expanded,
+	canDrag,
+	canMoveUp,
+	canMoveDown,
+	onToggle,
+	onMove,
+}: {
+	category: ICategory;
+	depth: number;
+	hasChildren: boolean;
+	expanded: boolean;
+	canDrag: boolean;
+	canMoveUp: boolean;
+	canMoveDown: boolean;
+	onToggle: (categoryId: number) => void;
+	onMove: (categoryId: number, direction: -1 | 1) => void;
+}) {
+	const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+		id: category.id,
+		disabled: !canDrag,
+	});
+
+	return (
+		<CategoryRowView
+			category={category}
+			depth={depth}
+			hasChildren={hasChildren}
+			expanded={expanded}
+			canDrag={canDrag}
+			canMoveUp={canMoveUp}
+			canMoveDown={canMoveDown}
+			isDragging={isDragging}
+			onToggle={onToggle}
+			onMove={onMove}
+			setNodeRef={setNodeRef}
+			handleProps={{ ...attributes, ...listeners }}
+			style={{
+				transform: CSS.Transform.toString(transform),
+				transition,
+			}}
+		/>
+	);
+}
+
+function RootDropZone() {
+	const { setNodeRef, isOver } = useDroppable({ id: ROOT_DROP_ID });
+	return (
+		<Box
+			ref={setNodeRef}
+			className={`${classes['rootDrop']} ${isOver ? classes['rootDropActive'] : ''}`}
+		>
+			В корень
+		</Box>
+	);
+}
+
+function asCategoryId(id: UniqueIdentifier | null | undefined): number | null {
+	if (typeof id === 'number') {
+		return id;
+	}
+	if (typeof id === 'string' && /^\d+$/.test(id)) {
+		return Number(id);
+	}
+	return null;
+}
+
+function getProjection(
+	items: FlatRow[],
+	activeId: number,
+	overId: number,
+	offsetX: number,
+	categories: ICategory[],
+): { depth: number; parentId: number | null } {
+	const activeIndex = items.findIndex((row) => row.category.id === activeId);
+	const overIndex = items.findIndex((row) => row.category.id === overId);
+	const active = items[activeIndex];
+	if (!active || activeIndex < 0 || overIndex < 0) {
+		return {
+			depth: active?.depth ?? 0,
+			parentId: active ? normalizeParentId(active.category, categories) : null,
+		};
+	}
+
+	const moved = arrayMove(items, activeIndex, overIndex);
+	const previous = moved[overIndex - 1];
+	const next = moved[overIndex + 1];
+	const projectedDepth = active.depth + Math.round(offsetX / INDENT);
+	const maxDepth = previous ? previous.depth + 1 : 0;
+	const minDepth = next ? next.depth : 0;
+	const depth = Math.max(minDepth, Math.min(projectedDepth, maxDepth));
+
+	let parentId: number | null = null;
+	if (depth === 0 || !previous) {
+		parentId = null;
+	} else if (depth === previous.depth) {
+		parentId = normalizeParentId(previous.category, categories);
+	} else if (depth > previous.depth) {
+		parentId = previous.category.isDefault ? null : previous.category.id;
+	} else {
+		parentId =
+			moved
+				.slice(0, overIndex)
+				.reverse()
+				.find((row) => row.depth === depth)?.category.parentId ?? null;
+		if (parentId !== null) {
+			const parent = categories.find((category) => category.id === parentId);
+			if (!parent || parent.isDefault) {
+				parentId = null;
+			}
+		}
+	}
+
+	return { depth: parentId === null ? 0 : depth, parentId };
+}
+
+const collisionDetection: CollisionDetection = (args) => {
+	const pointerHits = pointerWithin(args);
+	const rootHit = pointerHits.find((hit) => hit.id === ROOT_DROP_ID);
+	if (rootHit) {
+		return [rootHit];
+	}
+	return closestCenter(args);
+};
 
 export function CategoryList({
 	account_id,
@@ -140,30 +280,111 @@ export function CategoryList({
 	type: string;
 	search?: string;
 }) {
-	const [draggedId, setDraggedId] = useState<number | null>(null);
-	const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
 	const [expandedIds, setExpandedIds] = useState<Set<number>>(() => new Set());
+	const [activeId, setActiveId] = useState<number | null>(null);
+	const [overId, setOverId] = useState<UniqueIdentifier | null>(null);
+	const [offsetX, setOffsetX] = useState(0);
+	const [draftItems, setDraftItems] = useState<ICategory[] | null>(null);
+	const draftRef = useRef<ICategory[] | null>(null);
 	const { userData } = useStoreUserProfile();
 	const { data: account } = useAccountQuery(account_id);
 	const { data, isLoading } = useTransactionCategoriesQuery(
 		buildTransactionCategoriesQueryParams(account_id),
 		{ enabled: Boolean(account_id) && !Number.isNaN(account_id) },
 	);
-	const updateMutation = useTransactionCategoryUpdate();
+	const reorderMutation = useTransactionCategoryReorder();
+	const sensors = useSensors(
+		useSensor(PointerSensor, {
+			activationConstraint: { distance: 5 },
+		}),
+	);
+
+	const sourceItems = draftItems ?? data?.items ?? [];
+	const accessRef = useRef({ account, userId: userData?.id });
+	accessRef.current = { account, userId: userData?.id };
+
+	function canReorderCategory(category: ICategory): boolean {
+		if (category.isDefault) {
+			return false;
+		}
+		if (accessRef.current.account?.isMaster) {
+			return true;
+		}
+		return category.owner_id === accessRef.current.userId;
+	}
+
+	const persistOrder = useDebouncedCallback(() => {
+		const items = draftRef.current;
+		if (!items) {
+			return;
+		}
+		const snapshot = items;
+		reorderMutation.mutate(
+			{
+				accountId: account_id,
+				items: buildReorderPayload(items, type).filter((item) => {
+					const category = items.find((entry) => entry.id === item.id);
+					return Boolean(category && canReorderCategory(category));
+				}),
+			},
+			{
+				onSuccess: () => {
+					if (draftRef.current === snapshot) {
+						draftRef.current = null;
+						setDraftItems(null);
+					}
+				},
+				onError: (error) => {
+					if (draftRef.current === snapshot) {
+						draftRef.current = null;
+						setDraftItems(null);
+					}
+					notification.error('Ошибка', getErrorMessage(error));
+				},
+			},
+		);
+	}, REORDER_DEBOUNCE_MS);
+
+	useEffect(() => {
+		draftRef.current = draftItems;
+	}, [draftItems]);
+
+	const persistOrderRef = useRef(persistOrder);
+	persistOrderRef.current = persistOrder;
+
+	useEffect(() => {
+		return () => {
+			persistOrderRef.current.flush();
+		};
+	}, []);
+
+	useEffect(() => {
+		persistOrderRef.current.flush();
+		draftRef.current = null;
+		setDraftItems(null);
+	}, [account_id, type]);
+
+	function commitDraft(nextItems: ICategory[]) {
+		draftRef.current = nextItems;
+		setDraftItems(nextItems);
+		persistOrder();
+	}
 
 	const categories = useMemo(() => {
-		const items = (data?.items ?? []).filter((category) => category.type === type);
+		const items = sourceItems.filter((category) => category.type === type);
 		const defaults = items.filter((category) => category.isDefault);
 		const custom = items.filter((category) => !category.isDefault);
 		const byParent = new Map<number | null, ICategory[]>();
 		for (const category of custom) {
-			const parentId = category.parentId ?? null;
+			const parentId = normalizeParentId(category, items);
 			const list = byParent.get(parentId) ?? [];
 			list.push(category);
 			byParent.set(parentId, list);
 		}
 		for (const list of byParent.values()) {
-			list.sort((a, b) => a.label.localeCompare(b.label, 'ru'));
+			list.sort(
+				(a, b) => a.sort - b.sort || a.label.localeCompare(b.label, 'ru'),
+			);
 		}
 		const ordered: Array<{ category: ICategory; depth: number }> = [];
 		const seen = new Set<number>();
@@ -184,17 +405,18 @@ export function CategoryList({
 			}
 		}
 		return [...defaults.map((category) => ({ category, depth: 0 })), ...ordered];
-	}, [data?.items, type]);
+	}, [sourceItems, type]);
 
 	const parentIds = useMemo(() => {
 		const ids = new Set<number>();
 		for (const { category } of categories) {
-			if (category.parentId) {
-				ids.add(category.parentId);
+			const parentId = normalizeParentId(category, sourceItems);
+			if (parentId) {
+				ids.add(parentId);
 			}
 		}
 		return ids;
-	}, [categories]);
+	}, [categories, sourceItems]);
 
 	const filterResult = useMemo(
 		() =>
@@ -203,11 +425,13 @@ export function CategoryList({
 					id: String(category.id),
 					label: category.label,
 					keywords: category.keywords,
-					parentId: category.parentId ? String(category.parentId) : null,
+					parentId: normalizeParentId(category, sourceItems)
+						? String(normalizeParentId(category, sourceItems))
+						: null,
 				})),
 				search ?? '',
 			),
-		[categories, search],
+		[categories, search, sourceItems],
 	);
 
 	useEffect(() => {
@@ -222,7 +446,7 @@ export function CategoryList({
 			if (filterResult.isSearching && !filterResult.includedIds.has(String(category.id))) {
 				return false;
 			}
-			let parentId = category.parentId ?? null;
+			let parentId = normalizeParentId(category, sourceItems);
 			const seen = new Set<number>();
 			while (parentId) {
 				const parent = byId.get(parentId);
@@ -239,11 +463,11 @@ export function CategoryList({
 					return true;
 				}
 				seen.add(parentId);
-				parentId = parent.parentId ?? null;
+				parentId = normalizeParentId(parent, sourceItems);
 			}
 			return true;
 		});
-	}, [categories, expandedIds, filterResult]);
+	}, [categories, expandedIds, filterResult, sourceItems]);
 
 	function toggleExpanded(categoryId: number) {
 		setExpandedIds((current) => {
@@ -257,129 +481,282 @@ export function CategoryList({
 		});
 	}
 
-	function canReorderCategory(category: ICategory): boolean {
-		if (category.isDefault) {
-			return false;
-		}
-		if (account?.isMaster) {
-			return true;
-		}
-		return category.owner_id === userData?.id;
-	}
-
 	function isDescendant(ancestorId: number, nodeId: number): boolean {
 		let current = categories.find((row) => row.category.id === nodeId)?.category;
 		const seen = new Set<number>();
-		while (current?.parentId) {
-			if (current.parentId === ancestorId) {
-				return true;
-			}
-			if (seen.has(current.parentId)) {
+		while (current) {
+			const parentId = normalizeParentId(current, sourceItems);
+			if (!parentId) {
 				return false;
 			}
-			seen.add(current.parentId);
-			current = categories.find((row) => row.category.id === current?.parentId)?.category;
+			if (parentId === ancestorId) {
+				return true;
+			}
+			if (seen.has(parentId)) {
+				return false;
+			}
+			seen.add(parentId);
+			current = categories.find((row) => row.category.id === parentId)?.category;
 		}
 		return false;
 	}
 
-	async function savePlacement(category: ICategory, parentId: number | null, sort: number) {
-		try {
-			await updateMutation.mutateAsync({
-				id: category.id,
-				account_id: category.account_id,
-				parentId,
-				sort,
-			});
-		} catch (error) {
-			notification.error('Ошибка', getErrorMessage(error));
+	function siblingIndex(category: ICategory): { index: number; total: number } {
+		const siblings = siblingsOf(sourceItems.filter((item) => item.type === type), normalizeParentId(category, sourceItems));
+		return {
+			index: siblings.findIndex((item) => item.id === category.id),
+			total: siblings.length,
+		};
+	}
+
+	function handleMove(categoryId: number, direction: -1 | 1) {
+		const next = moveSibling(sourceItems, categoryId, direction);
+		if (next) {
+			commitDraft(next);
 		}
 	}
 
-	async function handleDropSibling(toIndex: number) {
-		if (draggedId === null) {
-			return;
-		}
-		const fromIndex = visible.findIndex((row) => row.category.id === draggedId);
-		const target = visible[toIndex];
-		setDraggedId(null);
-		setDropTargetIndex(null);
-		if (!target || fromIndex < 0 || fromIndex === toIndex) {
-			return;
-		}
-		const dragged = visible[fromIndex]?.category;
-		if (!dragged || !canReorderCategory(dragged)) {
-			return;
-		}
-		await savePlacement(dragged, target.category.parentId ?? null, dragged.sort);
+	function handleSortAlphabetically() {
+		commitDraft(sortTreeAlphabetically(sourceItems, type));
 	}
 
-	async function handleDropChild(targetId: number) {
-		if (draggedId === null || draggedId === targetId || isDescendant(draggedId, targetId)) {
-			setDraggedId(null);
-			setDropTargetIndex(null);
+	const dndEnabled = !filterResult.isSearching;
+	const defaultRows = visible.filter(({ category }) => category.isDefault);
+	const customVisible = visible.filter(({ category }) => !category.isDefault);
+	const sortableRows = customVisible.filter((row) => {
+		if (activeId === null) {
+			return true;
+		}
+		return row.category.id === activeId || !isDescendant(activeId, row.category.id);
+	});
+
+	const overCategoryId = asCategoryId(overId);
+	const projection = (() => {
+		if (activeId === null) {
+			return null;
+		}
+		if (overId === ROOT_DROP_ID) {
+			return { depth: 0, parentId: null };
+		}
+		if (overCategoryId === null) {
+			const active = sortableRows.find((row) => row.category.id === activeId);
+			return {
+				depth: active?.depth ?? 0,
+				parentId: active ? normalizeParentId(active.category, sourceItems) : null,
+			};
+		}
+		return getProjection(sortableRows, activeId, overCategoryId, offsetX, sourceItems);
+	})();
+
+	const activeRow = activeId === null
+		? null
+		: categories.find((row) => row.category.id === activeId) ?? null;
+	const showRootDrop = Boolean(activeRow && normalizeParentId(activeRow.category, sourceItems) !== null);
+	const canSortAlphabetically = customVisible.some(({ category }) => canReorderCategory(category));
+
+	function resetDrag() {
+		setActiveId(null);
+		setOverId(null);
+		setOffsetX(0);
+	}
+
+	function handleDragStart(event: DragStartEvent) {
+		const id = asCategoryId(event.active.id);
+		setActiveId(id);
+		setOverId(event.active.id);
+		setOffsetX(0);
+	}
+
+	function handleDragMove(event: DragMoveEvent) {
+		setOffsetX(event.delta.x);
+		setOverId(event.over?.id ?? null);
+	}
+
+	function handleDragOver(event: DragOverEvent) {
+		setOverId(event.over?.id ?? null);
+	}
+
+	function handleDragEnd(event: DragEndEvent) {
+		const draggedId = asCategoryId(event.active.id);
+		const dropOverId = event.over?.id ?? null;
+		const dropOffsetX = event.delta.x;
+		resetDrag();
+		if (draggedId === null || dropOverId === null) {
 			return;
 		}
 		const dragged = categories.find((row) => row.category.id === draggedId)?.category;
-		setDraggedId(null);
-		setDropTargetIndex(null);
 		if (!dragged || !canReorderCategory(dragged)) {
 			return;
 		}
-		await savePlacement(dragged, targetId, dragged.sort);
+
+		const rows = customVisible.filter(
+			(row) => row.category.id === draggedId || !isDescendant(draggedId, row.category.id),
+		);
+		const typeItems = sourceItems.filter((item) => item.type === type);
+
+		let parentId: number | null;
+		let ordered: ICategory[];
+
+		if (dropOverId === ROOT_DROP_ID) {
+			parentId = null;
+			ordered = [...siblingsOf(typeItems, null, dragged.id), dragged];
+		} else {
+			const targetId = asCategoryId(dropOverId);
+			if (targetId === null) {
+				return;
+			}
+			const target = sourceItems.find((item) => item.id === targetId);
+			if (target?.isDefault) {
+				return;
+			}
+			const projected = getProjection(rows, draggedId, targetId, dropOffsetX, sourceItems);
+			parentId = projected.parentId;
+			if (
+				parentId === dragged.id ||
+				(parentId !== null && isDescendant(dragged.id, parentId)) ||
+				(parentId !== null && sourceItems.find((item) => item.id === parentId)?.isDefault)
+			) {
+				return;
+			}
+			const fromIndex = rows.findIndex((row) => row.category.id === draggedId);
+			const toIndex = rows.findIndex((row) => row.category.id === targetId);
+			if (fromIndex < 0 || toIndex < 0) {
+				return;
+			}
+			const moved = arrayMove(rows, fromIndex, toIndex);
+			ordered = moved
+				.filter((row) => {
+					const rowParent =
+						row.category.id === dragged.id
+							? parentId
+							: normalizeParentId(row.category, sourceItems);
+					return rowParent === parentId;
+				})
+				.map((row) => row.category);
+			if (!ordered.some((category) => category.id === dragged.id)) {
+				ordered = [...siblingsOf(typeItems, parentId, dragged.id), dragged];
+			}
+		}
+
+		if (
+			parentId === dragged.id ||
+			(parentId !== null && isDescendant(dragged.id, parentId)) ||
+			(parentId !== null && sourceItems.find((item) => item.id === parentId)?.isDefault)
+		) {
+			return;
+		}
+
+		commitDraft(applySiblingOrder(sourceItems, dragged.id, parentId, ordered));
+		if (parentId !== null) {
+			setExpandedIds((current) => new Set(current).add(parentId));
+		}
+	}
+
+	function hasVisibleChildren(categoryId: number): boolean {
+		if (sourceItems.find((item) => item.id === categoryId)?.isDefault) {
+			return false;
+		}
+		return filterResult.isSearching
+			? categories.some(
+					(row) =>
+						normalizeParentId(row.category, sourceItems) === categoryId &&
+						filterResult.includedIds.has(String(row.category.id)),
+				)
+			: parentIds.has(categoryId);
+	}
+
+	function isExpanded(categoryId: number): boolean {
+		return filterResult.isSearching
+			? filterResult.autoExpandedIds.has(String(categoryId))
+			: expandedIds.has(categoryId);
 	}
 
 	if (isLoading) {
 		return <Loader size="sm" />;
 	}
 
-	return (
+	const list = (
 		<Stack gap={2} {...props}>
+			{canSortAlphabetically && !filterResult.isSearching ? (
+				<Group justify="flex-end">
+					<Button
+						size="compact-xs"
+						variant="subtle"
+						leftSection={<TbSortAscending size={14} />}
+						onClick={handleSortAlphabetically}
+					>
+						По алфавиту
+					</Button>
+				</Group>
+			) : null}
 			{filterResult.isSearching && visible.length === 0 ? (
 				<Text size="sm" c="dimmed">
 					Ничего не найдено
 				</Text>
 			) : null}
-			{visible.map(({ category, depth }, index) => (
-				<SortableCategoryRow
+			{defaultRows.map(({ category, depth }) => (
+				<CategoryRowView
 					key={category.id}
 					category={category}
-					index={index}
 					depth={depth}
-					hasChildren={
-						filterResult.isSearching
-							? categories.some(
-									(row) =>
-										row.category.parentId === category.id &&
-										filterResult.includedIds.has(String(row.category.id)),
-								)
-							: parentIds.has(category.id)
-					}
-					expanded={
-						filterResult.isSearching
-							? filterResult.autoExpandedIds.has(String(category.id))
-							: expandedIds.has(category.id)
-					}
+					hasChildren={false}
+					expanded={false}
+					canDrag={false}
 					onToggle={toggleExpanded}
-					canDrag={canReorderCategory(category) && !filterResult.isSearching}
-					draggedId={draggedId}
-					dropTargetIndex={dropTargetIndex}
-					isSaving={updateMutation.isPending}
-					onDragStart={setDraggedId}
-					onDragEnd={() => {
-						setDraggedId(null);
-						setDropTargetIndex(null);
-					}}
-					onDragOver={setDropTargetIndex}
-					onDragLeave={(index) => {
-						if (dropTargetIndex === index) {
-							setDropTargetIndex(null);
-						}
-					}}
-					onDropSibling={handleDropSibling}
-					onDropChild={handleDropChild}
 				/>
 			))}
+			{showRootDrop ? <RootDropZone /> : null}
+			<SortableContext
+				items={sortableRows.map((row) => row.category.id)}
+				strategy={verticalListSortingStrategy}
+			>
+				{sortableRows.map(({ category, depth }) => {
+					const position = siblingIndex(category);
+					return (
+						<SortableCategoryRow
+							key={category.id}
+							category={category}
+							depth={
+								category.id === activeId && projection ? projection.depth : depth
+							}
+							hasChildren={hasVisibleChildren(category.id)}
+							expanded={isExpanded(category.id)}
+							onToggle={toggleExpanded}
+							onMove={handleMove}
+							canDrag={dndEnabled && canReorderCategory(category)}
+							canMoveUp={position.index > 0}
+							canMoveDown={position.index >= 0 && position.index < position.total - 1}
+						/>
+					);
+				})}
+			</SortableContext>
 		</Stack>
+	);
+
+	return (
+		<DndContext
+			sensors={sensors}
+			collisionDetection={collisionDetection}
+			onDragStart={handleDragStart}
+			onDragMove={handleDragMove}
+			onDragOver={handleDragOver}
+			onDragEnd={handleDragEnd}
+			onDragCancel={resetDrag}
+		>
+			{list}
+			<DragOverlay>
+				{activeRow ? (
+					<CategoryRowView
+						category={activeRow.category}
+						depth={projection?.depth ?? activeRow.depth}
+						hasChildren={hasVisibleChildren(activeRow.category.id)}
+						expanded={isExpanded(activeRow.category.id)}
+						canDrag
+						isOverlay
+						onToggle={() => undefined}
+					/>
+				) : null}
+			</DragOverlay>
+		</DndContext>
 	);
 }

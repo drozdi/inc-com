@@ -102,7 +102,8 @@ export function ReportsPage() {
 			<Stack>
 				<Group>
 					<Select
-						label="Счёт"
+						aria-label="Счёт"
+						placeholder="Все счета"
 						data={[{ value: '', label: 'Все счета' }, ...options]}
 						value={accountId}
 						onChange={(value) => writeReportParams({ account: value })}
@@ -111,7 +112,8 @@ export function ReportsPage() {
 						w={280}
 					/>
 					<Select
-						label="Тип"
+						aria-label="Тип"
+						placeholder="Тип"
 						data={[
 							{ value: 'expense', label: 'Расход' },
 							{ value: 'income', label: 'Доход' },

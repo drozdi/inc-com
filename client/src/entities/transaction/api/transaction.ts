@@ -24,9 +24,9 @@ function toLegacyListResponse<T>(
 
 	return {
 
-		items: paginated.items,
+		items: paginated.items ?? [],
 
-		countItems: paginated.items.length,
+		countItems: (paginated.items ?? []).length,
 
 		totalItems: paginated.total,
 

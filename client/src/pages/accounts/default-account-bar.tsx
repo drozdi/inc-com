@@ -3,6 +3,7 @@ import { userDataApi } from '@/shared/api';
 import {
 	DEFAULT_ACCOUNT_CODE,
 	parseDefaultAccountId,
+	readDefaultAccountId,
 } from '@/shared/lib/default-account';
 import {
 	AccountColorDot,
@@ -21,8 +22,7 @@ export function DefaultAccountBar() {
 	const [accountId, setAccountId] = useState<string | null>(null);
 
 	useEffect(() => {
-		void userDataApi.getOptional(DEFAULT_ACCOUNT_CODE).then((row) => {
-			const id = parseDefaultAccountId(row?.value);
+		void readDefaultAccountId().then((id) => {
 			if (id) {
 				setAccountId(String(id));
 			}

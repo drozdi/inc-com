@@ -38,7 +38,7 @@ export function CategotyAdd({
 	}
 
 	return (
-		<Group wrap="nowrap" align="flex-start" gap="xs" mt={props.mt}>
+		<Group wrap="nowrap" align="center" gap="xs" mt={props.mt}>
 			<SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" style={{ flex: 1 }}>
 				<TextInput
 					placeholder="Название статьи"

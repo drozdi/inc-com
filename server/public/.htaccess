@@ -2,7 +2,7 @@ DirectoryIndex index.html
 
 RewriteEngine On
 
-RewriteRule ^(api|uploads)(?:/.*)?$ index.php [L,QSA]
+RewriteRule ^(api|uploads)(?:/.*)?$ api.php [L,QSA]
 
 RewriteCond %{REQUEST_FILENAME} -f
 RewriteRule ^ - [L]

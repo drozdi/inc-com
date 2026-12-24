@@ -7,10 +7,8 @@ import type { TransactionType } from '@/entities/transaction';
 import { TransactionForm } from '@/features/transaction-form';
 import { TransferForm } from '@/features/transfer-form';
 import { Template } from '@/layouts';
-import { userDataApi } from '@/shared/api';
 import {
-	DEFAULT_ACCOUNT_CODE,
-	parseDefaultAccountId,
+	readDefaultAccountId,
 	resolveCreateAccountId,
 } from '@/shared/lib/default-account';
 import {
@@ -44,10 +42,41 @@ import {
 	TextInput,
 } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
+import { useDebouncedCallback } from '@mantine/hooks';
 import dayjs from 'dayjs';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { TbFilter, TbSearch } from 'react-icons/tb';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+
+const JOURNAL_FILTER_DEBOUNCE_MS = 400;
+
+type JournalFilterDraft = {
+	account: string | null;
+	q: string;
+	kind: string | null;
+	category: string | null;
+	author: string | null;
+	from: string | null;
+	to: string | null;
+	preset: string | null;
+};
+
+function readJournalFilterDraft(searchParams: URLSearchParams): JournalFilterDraft {
+	return {
+		account: searchParams.get('account') ?? searchParams.get('accountId'),
+		q: searchParams.get('q') ?? '',
+		kind: searchParams.get('kind') ?? searchParams.get('type'),
+		category: searchParams.get('category'),
+		author: searchParams.get('author'),
+		from: searchParams.get('from'),
+		to: searchParams.get('to'),
+		preset: searchParams.get('preset'),
+	};
+}
+
+function journalDraftKey(draft: JournalFilterDraft): string {
+	return JSON.stringify(draft);
+}
 
 export function TransactionsListPage() {
 	const { id } = useParams();
@@ -64,56 +93,105 @@ export function TransactionsListPage() {
 		[accounts, accountTypes.findLabelByCode],
 	);
 
-	const queryAccountId = parseAccountIdParam(
-		searchParams.get('account') ?? searchParams.get('accountId'),
+	const [draft, setDraft] = useState<JournalFilterDraft>(() =>
+		readJournalFilterDraft(searchParams),
 	);
+	const [applied, setApplied] = useState<JournalFilterDraft>(draft);
+	const urlDraft = useMemo(() => readJournalFilterDraft(searchParams), [searchParams]);
+	const urlDraftKey = journalDraftKey(urlDraft);
+	const appliedUrlKeyRef = useRef(urlDraftKey);
+
+	const writeJournalUrl = (nextDraft: JournalFilterDraft) => {
+		appliedUrlKeyRef.current = journalDraftKey(nextDraft);
+		const next = new URLSearchParams(searchParams);
+		next.delete('accountId');
+		next.delete('type');
+		const entries: Array<[string, string | null]> = [
+			['account', showAccountSelect ? nextDraft.account : null],
+			['q', nextDraft.q.trim() ? nextDraft.q : null],
+			['kind', nextDraft.kind],
+			['category', nextDraft.category],
+			['author', nextDraft.author],
+			['from', nextDraft.from],
+			['to', nextDraft.to],
+			['preset', nextDraft.preset],
+		];
+		for (const [key, value] of entries) {
+			if (value) {
+				next.set(key, value);
+			} else {
+				next.delete(key);
+			}
+		}
+		setSearchParams(next, { replace: true });
+	};
+
+	const applyDraft = useDebouncedCallback((nextDraft: JournalFilterDraft) => {
+		setApplied(nextDraft);
+		writeJournalUrl(nextDraft);
+	}, JOURNAL_FILTER_DEBOUNCE_MS);
+
+	useEffect(() => {
+		if (urlDraftKey === appliedUrlKeyRef.current) {
+			return;
+		}
+		appliedUrlKeyRef.current = urlDraftKey;
+		applyDraft.cancel();
+		setDraft(urlDraft);
+		setApplied(urlDraft);
+	}, [urlDraft, urlDraftKey]);
+
+	useEffect(() => {
+		if (journalDraftKey(draft) === journalDraftKey(applied)) {
+			return;
+		}
+		applyDraft(draft);
+	}, [draft]);
+
+	const queryAccountId = parseAccountIdParam(applied.account);
 	const selectedAccountId =
-		showAccountSelect && queryAccountId !== undefined
-			? String(queryAccountId)
+		showAccountSelect && parseAccountIdParam(draft.account) !== undefined
+			? String(parseAccountIdParam(draft.account))
 			: null;
 
 	const onAccountFilterChange = (value: string | null) => {
-		const next = new URLSearchParams(searchParams);
-		next.delete('accountId');
-		if (value && Number(value) > 0) {
-			next.set('account', value);
-		} else {
-			next.delete('account');
-		}
-		setSearchParams(next, { replace: true });
+		setDraft((current) => ({
+			...current,
+			account: value && Number(value) > 0 ? value : null,
+		}));
 	};
 
 	const accountId = routeAccountId ?? queryAccountId;
 
 	const [view, setView] = useState<'goods' | 'categories'>('goods');
 	const { userData } = useStoreUserProfile();
-	const typeFilter = searchParams.get('kind') ?? searchParams.get('type');
-	const queryText = searchParams.get('q') ?? '';
-	const authorFilter = searchParams.get('author');
-	const categoryFilter = searchParams.get('category');
-	const dateFrom = searchParams.get('from');
-	const dateTo = searchParams.get('to');
+	const typeFilter = applied.kind;
+	const queryText = applied.q;
+	const authorFilter = applied.author;
+	const categoryFilter = applied.category;
+	const dateFrom = applied.from;
+	const dateTo = applied.to;
 	const todayStr = dayjs().format('YYYY-MM-DD');
 	const monthStart = dayjs().startOf('month').format('YYYY-MM-DD');
 	const monthEnd = dayjs().endOf('month').format('YYYY-MM-DD');
 	const previousMonth = dayjs().subtract(1, 'month');
 	const prevStart = previousMonth.startOf('month').format('YYYY-MM-DD');
 	const prevEnd = previousMonth.endOf('month').format('YYYY-MM-DD');
-	const presetParam = searchParams.get('preset');
+	const presetParam = draft.preset;
 	const activePreset = (() => {
-		if (!dateFrom && !dateTo && presetParam !== 'custom') {
+		if (!draft.from && !draft.to && presetParam !== 'custom') {
 			return 'all';
 		}
 		if (presetParam) {
 			return presetParam;
 		}
-		if (dateFrom === todayStr && dateTo === todayStr) {
+		if (draft.from === todayStr && draft.to === todayStr) {
 			return 'today';
 		}
-		if (dateFrom === monthStart && dateTo === monthEnd) {
+		if (draft.from === monthStart && draft.to === monthEnd) {
 			return 'month';
 		}
-		if (dateFrom === prevStart && dateTo === prevEnd) {
+		if (draft.from === prevStart && draft.to === prevEnd) {
 			return 'prev';
 		}
 		return 'custom';
@@ -122,15 +200,31 @@ export function TransactionsListPage() {
 	const isMobile = useBreakpoint('sm');
 
 	const setJournalParams = (patch: Record<string, string | null>) => {
-		const next = new URLSearchParams(searchParams);
-		for (const [key, value] of Object.entries(patch)) {
-			if (value) {
-				next.set(key, value);
-			} else {
-				next.delete(key);
+		setDraft((current) => {
+			const next = { ...current };
+			if ('q' in patch) {
+				next.q = patch.q ?? '';
 			}
-		}
-		setSearchParams(next, { replace: true });
+			if ('kind' in patch) {
+				next.kind = patch.kind;
+			}
+			if ('category' in patch) {
+				next.category = patch.category;
+			}
+			if ('author' in patch) {
+				next.author = patch.author;
+			}
+			if ('from' in patch) {
+				next.from = patch.from;
+			}
+			if ('to' in patch) {
+				next.to = patch.to;
+			}
+			if ('preset' in patch) {
+				next.preset = patch.preset;
+			}
+			return next;
+		});
 	};
 
 	const applyPreset = (value: string) => {
@@ -212,9 +306,9 @@ export function TransactionsListPage() {
 		typeFilter || dateFrom || dateTo || queryText || authorFilter || categoryFilter,
 	);
 	const extraFiltersCount =
-		Number(Boolean(typeFilter)) +
-		Number(Boolean(categoryFilter)) +
-		Number(Boolean(isSharedAccount && authorFilter));
+		Number(Boolean(draft.kind)) +
+		Number(Boolean(draft.category)) +
+		Number(Boolean(isSharedAccount && draft.author));
 
 	const accountSelect = showAccountSelect ? (
 		<Select
@@ -256,13 +350,13 @@ export function TransactionsListPage() {
 					<Group gap="sm" align="flex-end" wrap="wrap">
 						<TextInput
 							placeholder="Поиск по комментарию, магазину или товару"
-							value={queryText}
+							value={draft.q}
 							onChange={(event) =>
 								setJournalParams({ q: event.currentTarget.value || null })
 							}
 							leftSection={<TbSearch size={16} />}
 							rightSection={
-								queryText ? (
+								draft.q ? (
 									<CloseButton
 										size="sm"
 										aria-label="Очистить поиск"
@@ -295,16 +389,18 @@ export function TransactionsListPage() {
 					{activePreset === 'custom' ? (
 						<Group gap="xs" wrap="wrap">
 							<DatePickerInput
-								label="С"
+								aria-label="С"
+								placeholder="С"
 								clearable
-								value={dateFrom}
+								value={draft.from}
 								onChange={(value) => setJournalParams({ from: value, preset: 'custom' })}
 								w={{ base: 'calc(50% - 6px)', sm: 160 }}
 							/>
 							<DatePickerInput
-								label="По"
+								aria-label="По"
+								placeholder="По"
 								clearable
-								value={dateTo}
+								value={draft.to}
 								onChange={(value) => setJournalParams({ to: value, preset: 'custom' })}
 								w={{ base: 'calc(50% - 6px)', sm: 160 }}
 							/>
@@ -327,7 +423,7 @@ export function TransactionsListPage() {
 						<Group gap="sm" wrap="wrap" align="flex-end">
 							<SegmentedControl
 								size="xs"
-								value={typeFilter ?? 'all'}
+								value={draft.kind ?? 'all'}
 								onChange={(value) =>
 									setJournalParams({
 										kind: value === 'all' ? null : value,
@@ -343,9 +439,9 @@ export function TransactionsListPage() {
 							/>
 							{(accountId ?? 0) > 0 ? (
 								<Select
-									label="Статья"
+									aria-label="Статья"
 									data={categoryOptions}
-									value={categoryFilter}
+									value={draft.category}
 									clearable
 									searchable
 									placeholder="Все статьи"
@@ -356,7 +452,7 @@ export function TransactionsListPage() {
 							{isSharedAccount ? (
 								<SegmentedControl
 									size="xs"
-									value={authorFilter ?? 'all'}
+									value={draft.author ?? 'all'}
 									onChange={(value) =>
 										setJournalParams({ author: value === 'all' ? null : value })
 									}
@@ -383,9 +479,22 @@ export function TransactionsListPage() {
 					filters={filters}
 					view={view}
 					hasFilters={filtersActive}
-					onResetFilters={() =>
-						setSearchParams(accountId ? { account: String(accountId) } : {}, { replace: true })
-					}
+					onResetFilters={() => {
+						const nextDraft: JournalFilterDraft = {
+							account: showAccountSelect ? null : draft.account,
+							q: '',
+							kind: null,
+							category: null,
+							author: null,
+							from: null,
+							to: null,
+							preset: null,
+						};
+						applyDraft.cancel();
+						setDraft(nextDraft);
+						setApplied(nextDraft);
+						writeJournalUrl(nextDraft);
+					}}
 				/>
 			</Stack>
 		</>
@@ -412,13 +521,12 @@ export function TransactionCreatePage() {
 
 		let cancelled = false;
 		setStoredSettled(false);
-		void userDataApi
-			.getOptional(DEFAULT_ACCOUNT_CODE)
-			.then((row) => {
+		void readDefaultAccountId()
+			.then((id) => {
 				if (cancelled) {
 					return;
 				}
-				setStoredAccountId(parseDefaultAccountId(row?.value));
+				setStoredAccountId(id);
 				setStoredSettled(true);
 			})
 			.catch(() => {

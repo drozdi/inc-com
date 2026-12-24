@@ -1,5 +1,56 @@
-import { Select, type SelectProps } from '@mantine/core';
+import { ACCOUNT_ICONS, useEnumsIcons } from '@/entities/account/hooks/use-enums-icons';
+import { SimpleGrid, Text, ThemeIcon, Tooltip, UnstyledButton } from '@mantine/core';
 
-export function SelectIcons(props: SelectProps) {
-	return <Select {...props} />;
+export function SelectIcons({
+	value,
+	onChange,
+	color,
+	label = 'Иконка',
+}: {
+	value?: string | null;
+	onChange?: (value: string) => void;
+	color?: string;
+	label?: string;
+}) {
+	const icons = useEnumsIcons();
+	const selected = value && ACCOUNT_ICONS[value] ? value : 'cards';
+
+	return (
+		<div>
+			{label ? (
+				<Text size="sm" fw={500} mb={6}>
+					{label}
+				</Text>
+			) : null}
+			<SimpleGrid cols={5} spacing={6}>
+				{icons.dataSelect.map((item) => {
+					const Icon = icons.findByCode(item.value);
+					const active = item.value === selected;
+					return (
+						<Tooltip key={item.value} label={item.label}>
+							<UnstyledButton
+								aria-label={item.label}
+								aria-pressed={active}
+								onClick={() => onChange?.(item.value)}
+								style={{ display: 'flex', justifyContent: 'center' }}
+							>
+								<ThemeIcon
+									size={36}
+									radius="xl"
+									variant={active ? 'filled' : 'light'}
+									style={
+										active
+											? { background: color || '#228be6' }
+											: undefined
+									}
+								>
+									<Icon size={18} color={active ? '#fff' : undefined} />
+								</ThemeIcon>
+							</UnstyledButton>
+						</Tooltip>
+					);
+				})}
+			</SimpleGrid>
+		</div>
+	);
 }

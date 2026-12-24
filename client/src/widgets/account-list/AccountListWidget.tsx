@@ -9,6 +9,7 @@ import { userDataApi } from '@/shared/api';
 import {
 	DEFAULT_ACCOUNT_CODE,
 	parseDefaultAccountId,
+	readDefaultAccountId,
 } from '@/shared/lib/default-account';
 import { transactionNewUrl, transferNewUrl } from '@/shared/lib/transaction-url';
 import classes from '@/shared/ui/light-card.module.css';
@@ -26,7 +27,7 @@ import {
 import { modals } from '@mantine/modals';
 import { useEffect, useState } from 'react';
 import {
-	TbCircle,
+	TbCards,
 	TbDots,
 	TbPlus,
 	TbSettings,
@@ -48,7 +49,7 @@ function resolveAccountIcon(icon: unknown) {
 	if (typeof icon === 'function') {
 		return icon as typeof TbCircle;
 	}
-	return TbCircle;
+	return TbCards;
 }
 
 function AccountCard({
@@ -61,7 +62,7 @@ function AccountCard({
 }: {
 	account: IAccount;
 	typeLabel: string;
-	Icon: typeof TbCircle;
+	Icon: typeof TbCards;
 	isDefault: boolean;
 	onMakeDefault: (account: IAccount) => void;
 	onDelete: (account: IAccount) => void;
@@ -231,8 +232,8 @@ export function AccountListWidget() {
 	const [defaultId, setDefaultId] = useState<number | undefined>();
 
 	useEffect(() => {
-		void userDataApi.getOptional(DEFAULT_ACCOUNT_CODE).then((row) => {
-			setDefaultId(parseDefaultAccountId(row?.value));
+		void readDefaultAccountId().then((id) => {
+			setDefaultId(id);
 		});
 	}, []);
 

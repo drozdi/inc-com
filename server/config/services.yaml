@@ -17,6 +17,8 @@ services:
         resource: '../src/App/'
         exclude:
             - '../src/App/Entity/'
+            - '../src/App/bcmath_polyfill.php'
+            - '../src/App/bcmath_polyfill_impl.php'
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones

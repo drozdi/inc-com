@@ -279,6 +279,23 @@ export async function requestCategoryUpdate(
 
 
 
+export interface ICategoryReorderItem {
+	id: number;
+	parentId: number | null;
+	order: number;
+}
+
+export async function requestCategoryReorder(
+	accountId: number,
+	items: ICategoryReorderItem[],
+): Promise<{ updated: number }> {
+	const res = await api.patch<{ updated: number }>(
+		`/accounts/${accountId}/categories/reorder`,
+		{ items },
+	);
+	return res.data;
+}
+
 export async function requestCategoryDelete(
 
 	id: ICategory['id'],

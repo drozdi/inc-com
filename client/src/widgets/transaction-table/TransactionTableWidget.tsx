@@ -19,6 +19,7 @@ import {
 import { formatBalance } from '@/shared/utils/number-format';
 import {
 	ActionIcon,
+	Alert,
 	Anchor,
 	Badge,
 	Box,
@@ -872,7 +873,7 @@ export function TransactionTableWidget({
 		accountId !== undefined ? accountsById.get(accountId)?.color : undefined;
 
 	const transactions = useMemo(
-		() => listQuery.data?.pages.flatMap((page) => page.items) ?? [],
+		() => listQuery.data?.pages.flatMap((page) => page.items ?? []) ?? [],
 		[listQuery.data?.pages],
 	);
 	const currencyTotals = listQuery.data?.pages[0]?.totals?.byCurrency ?? [];
@@ -918,6 +919,17 @@ export function TransactionTableWidget({
 			<Center p="md">
 				<Loader size="sm" />
 			</Center>
+		);
+	}
+
+	if (listQuery.isError) {
+		return (
+			<Alert color="red" title="Не удалось загрузить журнал">
+				{getErrorMessage(listQuery.error, 'Проверьте связь с сервером')}
+				<Button mt="sm" size="xs" variant="light" onClick={() => void listQuery.refetch()}>
+					Повторить
+				</Button>
+			</Alert>
 		);
 	}
 
