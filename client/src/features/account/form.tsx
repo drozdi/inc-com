@@ -100,6 +100,7 @@ export function AccountForm({ id }: AccountFormProps) {
 				label="Название счета"
 				placeholder="Название счета"
 				required
+				size="sm"
 				{...form.getInputProps('label')}
 			/>
 			<Select
@@ -107,6 +108,7 @@ export function AccountForm({ id }: AccountFormProps) {
 				placeholder="Выберите тип"
 				allowDeselect={false}
 				required
+				size="sm"
 				data={types}
 				{...form.getInputProps('type')}
 			/>
@@ -117,6 +119,7 @@ export function AccountForm({ id }: AccountFormProps) {
 				required
 				searchable
 				readOnly={isEdit}
+				size="sm"
 				data={currencies}
 				{...form.getInputProps('currency')}
 			/>
@@ -125,6 +128,7 @@ export function AccountForm({ id }: AccountFormProps) {
 					label="Баланс"
 					description="Стартовый капитал задаётся при создании; далее меняется через операции"
 					readOnly
+					size="sm"
 					value={formatBalance(form.values.balance)}
 				/>
 			) : (
@@ -135,18 +139,15 @@ export function AccountForm({ id }: AccountFormProps) {
 					min={0}
 					step={0.01}
 					required
+					size="sm"
 					{...balanceInputProps}
 					{...form.getInputProps('balance')}
 				/>
 			)}
-			<SelectIcons
-				value={form.values.icon}
-				color={form.values.color}
-				onChange={(value) => form.setFieldValue('icon', value)}
-			/>
 			<ColorInput
 				label="Цвет"
 				format="hex"
+				size="sm"
 				swatches={[
 					'#2e2e2e',
 					'#868e96',
@@ -165,12 +166,18 @@ export function AccountForm({ id }: AccountFormProps) {
 				]}
 				{...form.getInputProps('color')}
 			/>
+			<SelectIcons
+				value={form.values.icon}
+				color={form.values.color}
+				onChange={(value) => form.setFieldValue('icon', value)}
+			/>
 			<Template.Footer>
 				<Group>
 					<Button
 						loading={isSaving}
 						onClick={saveAndNavigate}
 						color="green"
+						size="sm"
 					>
 						Сохранить
 					</Button>
@@ -178,6 +185,7 @@ export function AccountForm({ id }: AccountFormProps) {
 						loading={isSaving}
 						onClick={saveOnly}
 						color="blue"
+						size="sm"
 					>
 						Применить
 					</Button>

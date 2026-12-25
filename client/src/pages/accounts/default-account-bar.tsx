@@ -5,14 +5,10 @@ import {
 	parseDefaultAccountId,
 	readDefaultAccountId,
 } from '@/shared/lib/default-account';
-import {
-	AccountColorDot,
-	buildAccountSelectOptions,
-	getAccountOptionColor,
-	renderAccountSelectOption,
-} from '@/shared/lib/format-account-select-label';
+import { AccountSelect } from '@/shared/lib/account-select';
+import { buildAccountSelectOptions } from '@/shared/lib/format-account-select-label';
 import { transactionNewUrl } from '@/shared/lib/transaction-url';
-import { Button, Group, Select } from '@mantine/core';
+import { Button, Group } from '@mantine/core';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -48,21 +44,14 @@ export function DefaultAccountBar() {
 
 	return (
 		<Group align="flex-end" wrap="wrap">
-			<Select
+			<AccountSelect
 				label="Счёт по умолчанию"
 				description="Свой или чужой, к которому есть доступ"
 				data={options}
 				value={accountId}
 				onChange={save}
-				searchable
 				clearable
-				renderOption={renderAccountSelectOption}
-				leftSection={
-					<AccountColorDot color={getAccountOptionColor(options, accountId)} />
-				}
-				leftSectionPointerEvents="none"
 				placeholder={isLoading ? 'Загрузка…' : 'Не выбран'}
-				nothingFoundMessage="Счета не найдены"
 				w={{ base: '100%', sm: 320 }}
 			/>
 			<Button component={Link} to={transactionNewUrl('expense', selectedId)}>

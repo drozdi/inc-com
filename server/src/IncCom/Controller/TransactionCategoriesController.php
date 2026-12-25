@@ -216,7 +216,7 @@ class TransactionCategoriesController extends AbstractController
     }
 
     #[Route('/{id}', name: 'delete', methods: ['DELETE'], requirements: ['id' => '\d+'])]
-    public function remove(int $accountId, int $id, Request $request, #[CurrentUser] ?User $user): JsonResponse
+    public function remove(int $accountId, int $id, Request $request, #[CurrentUser] ?User $user): Response
     {
         if ($user === null) {
             return $this->json(['error' => 'Unauthorized'], Response::HTTP_UNAUTHORIZED);

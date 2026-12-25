@@ -28,7 +28,7 @@ import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } 
 import { CSS } from '@dnd-kit/utilities';
 import { ActionIcon, Box, Button, Group, Loader, Stack, Text, type StackProps } from '@mantine/core';
 import { useDebouncedCallback } from '@mantine/hooks';
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes } from 'react';
 import { TbChevronDown, TbChevronRight, TbGripVertical, TbSortAscending, TbArrowDown, TbArrowUp } from 'react-icons/tb';
 import { CategotyItem } from './item';
 import {
@@ -64,7 +64,7 @@ interface CategoryRowViewProps {
 	setNodeRef?: (node: HTMLElement | null) => void;
 }
 
-function CategoryRowView({
+const CategoryRowView = memo(function CategoryRowView({
 	category,
 	depth,
 	hasChildren,
@@ -140,9 +140,9 @@ function CategoryRowView({
 			</Group>
 		</Box>
 	);
-}
+});
 
-function SortableCategoryRow({
+const SortableCategoryRow = memo(function SortableCategoryRow({
 	category,
 	depth,
 	hasChildren,
@@ -188,7 +188,7 @@ function SortableCategoryRow({
 			}}
 		/>
 	);
-}
+});
 
 function RootDropZone() {
 	const { setNodeRef, isOver } = useDroppable({ id: ROOT_DROP_ID });
@@ -286,6 +286,8 @@ export function CategoryList({
 	const [offsetX, setOffsetX] = useState(0);
 	const [draftItems, setDraftItems] = useState<ICategory[] | null>(null);
 	const draftRef = useRef<ICategory[] | null>(null);
+	const overIdRef = useRef<UniqueIdentifier | null>(null);
+	const indentStepRef = useRef(0);
 	const { userData } = useStoreUserProfile();
 	const { data: account } = useAccountQuery(account_id);
 	const { data, isLoading } = useTransactionCategoriesQuery(
@@ -469,7 +471,7 @@ export function CategoryList({
 		});
 	}, [categories, expandedIds, filterResult, sourceItems]);
 
-	function toggleExpanded(categoryId: number) {
+	const toggleExpanded = useCallback((categoryId: number) => {
 		setExpandedIds((current) => {
 			const next = new Set(current);
 			if (next.has(categoryId)) {
@@ -479,7 +481,7 @@ export function CategoryList({
 			}
 			return next;
 		});
-	}
+	}, []);
 
 	function isDescendant(ancestorId: number, nodeId: number): boolean {
 		let current = categories.find((row) => row.category.id === nodeId)?.category;
@@ -509,12 +511,12 @@ export function CategoryList({
 		};
 	}
 
-	function handleMove(categoryId: number, direction: -1 | 1) {
+	const handleMove = useCallback((categoryId: number, direction: -1 | 1) => {
 		const next = moveSibling(sourceItems, categoryId, direction);
 		if (next) {
 			commitDraft(next);
 		}
-	}
+	}, [sourceItems]);
 
 	function handleSortAlphabetically() {
 		commitDraft(sortTreeAlphabetically(sourceItems, type));
@@ -523,11 +525,24 @@ export function CategoryList({
 	const dndEnabled = !filterResult.isSearching;
 	const defaultRows = visible.filter(({ category }) => category.isDefault);
 	const customVisible = visible.filter(({ category }) => !category.isDefault);
-	const sortableRows = customVisible.filter((row) => {
+	const draggedDescendantIds = useMemo(() => {
 		if (activeId === null) {
+			return null;
+		}
+		const ids = new Set<number>();
+		for (const { category } of categories) {
+			if (isDescendant(activeId, category.id)) {
+				ids.add(category.id);
+			}
+		}
+		return ids;
+	}, [activeId, categories, sourceItems]);
+
+	const sortableRows = customVisible.filter((row) => {
+		if (activeId === null || draggedDescendantIds === null) {
 			return true;
 		}
-		return row.category.id === activeId || !isDescendant(activeId, row.category.id);
+		return row.category.id === activeId || !draggedDescendantIds.has(row.category.id);
 	});
 
 	const overCategoryId = asCategoryId(overId);
@@ -555,6 +570,8 @@ export function CategoryList({
 	const canSortAlphabetically = customVisible.some(({ category }) => canReorderCategory(category));
 
 	function resetDrag() {
+		overIdRef.current = null;
+		indentStepRef.current = 0;
 		setActiveId(null);
 		setOverId(null);
 		setOffsetX(0);
@@ -562,24 +579,38 @@ export function CategoryList({
 
 	function handleDragStart(event: DragStartEvent) {
 		const id = asCategoryId(event.active.id);
+		overIdRef.current = event.active.id;
+		indentStepRef.current = 0;
 		setActiveId(id);
 		setOverId(event.active.id);
 		setOffsetX(0);
 	}
 
 	function handleDragMove(event: DragMoveEvent) {
-		setOffsetX(event.delta.x);
-		setOverId(event.over?.id ?? null);
+		const nextOver = event.over?.id ?? null;
+		const nextStep = Math.round(event.delta.x / INDENT);
+		if (nextOver === overIdRef.current && nextStep === indentStepRef.current) {
+			return;
+		}
+		overIdRef.current = nextOver;
+		indentStepRef.current = nextStep;
+		setOffsetX(nextStep * INDENT);
+		setOverId(nextOver);
 	}
 
 	function handleDragOver(event: DragOverEvent) {
-		setOverId(event.over?.id ?? null);
+		const nextOver = event.over?.id ?? null;
+		if (nextOver === overIdRef.current) {
+			return;
+		}
+		overIdRef.current = nextOver;
+		setOverId(nextOver);
 	}
 
 	function handleDragEnd(event: DragEndEvent) {
 		const draggedId = asCategoryId(event.active.id);
 		const dropOverId = event.over?.id ?? null;
-		const dropOffsetX = event.delta.x;
+		const dropOffsetX = indentStepRef.current * INDENT;
 		resetDrag();
 		if (draggedId === null || dropOverId === null) {
 			return;

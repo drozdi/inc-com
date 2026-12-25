@@ -1,10 +1,12 @@
-import { useAccountsQuery } from '@/entities/account';
+import { useAccountsQuery, useEnumsTypeAccount } from '@/entities/account';
 import { PersonalForm } from '@/features/lk/personal-form';
 import { Template } from '@/layouts';
 import { FnsSettingsPage } from '@/pages/fns/fns-settings-page';
 import { api } from '@/shared/api';
+import { AccountSelect } from '@/shared/lib/account-select';
+import { buildAccountSelectOptions } from '@/shared/lib/format-account-select-label';
 import { Button, Group, Select, Stack, Text, Textarea } from '@mantine/core';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 const SECTIONS = [
@@ -27,6 +29,11 @@ function parseCsv(text: string): Array<{ date: string; amount: string; comment: 
 
 function CsvImportSection() {
 	const accounts = useAccountsQuery();
+	const types = useEnumsTypeAccount();
+	const accountOptions = useMemo(
+		() => buildAccountSelectOptions(accounts.data?.items ?? [], types.findLabelByCode),
+		[accounts.data?.items, types.findLabelByCode],
+	);
 	const [accountId, setAccountId] = useState<string | null>(null);
 	const [text, setText] = useState('');
 	const [report, setReport] = useState<string>('');
@@ -64,14 +71,12 @@ function CsvImportSection() {
 	return (
 		<Stack>
 			<Text size="sm">Формат: дата;сумма;комментарий</Text>
-			<Select
+			<AccountSelect
 				label="Счёт"
-				data={(accounts.data?.items ?? []).map((account) => ({
-					value: String(account.id),
-					label: account.label,
-				}))}
+				data={accountOptions}
 				value={accountId}
 				onChange={setAccountId}
+				placeholder="Счёт"
 			/>
 			<Textarea label="CSV" minRows={6} value={text} onChange={(event) => setText(event.currentTarget.value)} />
 			<Group>

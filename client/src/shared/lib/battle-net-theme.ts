@@ -3,9 +3,14 @@ import {
 	createTheme,
 	Input,
 	Paper,
+	PillsInput,
+	SegmentedControl,
+	TagsInput,
 	type CSSVariablesResolver,
 	type MantineColorsTuple,
 } from '@mantine/core';
+
+const CONTROL_HEIGHT = '28px';
 
 /**
  * Dark palette aligned with blizzard.com design tokens
@@ -89,7 +94,13 @@ export function createBattleNetTheme() {
 			Button: Button.extend({
 				defaultProps: {
 					radius: 'md',
+					size: 'sm',
 				},
+				vars: (_theme, props) => ({
+					root: String(props.size ?? '').startsWith('compact')
+						? {}
+						: { '--button-height': CONTROL_HEIGHT },
+				}),
 				styles: {
 					root: {
 						fontWeight: 500,
@@ -99,7 +110,13 @@ export function createBattleNetTheme() {
 			Input: Input.extend({
 				defaultProps: {
 					radius: 'sm',
+					size: 'sm',
 				},
+				vars: () => ({
+					wrapper: {
+						'--input-height': CONTROL_HEIGHT,
+					},
+				}),
 				styles: {
 					input: {
 						backgroundColor: 'var(--mantine-color-default)',
@@ -107,6 +124,31 @@ export function createBattleNetTheme() {
 						'&:focus': {
 							borderColor: 'var(--mantine-primary-color-filled)',
 						},
+					},
+				},
+			}),
+			SegmentedControl: SegmentedControl.extend({
+				styles: {
+					root: {
+						height: CONTROL_HEIGHT,
+					},
+				},
+			}),
+			PillsInput: PillsInput.extend({
+				styles: {
+					input: {
+						minHeight: CONTROL_HEIGHT,
+						paddingTop: 2,
+						paddingBottom: 2,
+					},
+				},
+			}),
+			TagsInput: TagsInput.extend({
+				styles: {
+					input: {
+						minHeight: CONTROL_HEIGHT,
+						paddingTop: 2,
+						paddingBottom: 2,
 					},
 				},
 			}),

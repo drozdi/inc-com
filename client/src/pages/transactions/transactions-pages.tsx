@@ -11,12 +11,8 @@ import {
 	readDefaultAccountId,
 	resolveCreateAccountId,
 } from '@/shared/lib/default-account';
-import {
-	AccountColorDot,
-	buildAccountSelectOptions,
-	getAccountOptionColor,
-	renderAccountSelectOption,
-} from '@/shared/lib/format-account-select-label';
+import { AccountSelect } from '@/shared/lib/account-select';
+import { buildAccountSelectOptions } from '@/shared/lib/format-account-select-label';
 import {
 	parseAccountIdParam,
 	parseOperationKind,
@@ -311,22 +307,14 @@ export function TransactionsListPage() {
 		Number(Boolean(isSharedAccount && draft.author));
 
 	const accountSelect = showAccountSelect ? (
-		<Select
+		<AccountSelect
 			data={accountOptions}
 			value={selectedAccountId}
 			onChange={onAccountFilterChange}
-			searchable
 			clearable
 			disabled={isAccountsLoading || accountOptions.length === 0}
-			renderOption={renderAccountSelectOption}
-			leftSection={
-				<AccountColorDot
-					color={getAccountOptionColor(accountOptions, selectedAccountId)}
-				/>
-			}
-			leftSectionPointerEvents="none"
 			placeholder={isAccountsLoading ? 'Загрузка…' : 'Все счета'}
-			w={{ base: '100%', sm: 260 }}
+			w={{ base: '100%', sm: 280 }}
 		/>
 	) : null;
 

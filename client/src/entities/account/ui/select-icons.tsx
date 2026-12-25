@@ -1,5 +1,5 @@
 import { ACCOUNT_ICONS, useEnumsIcons } from '@/entities/account/hooks/use-enums-icons';
-import { SimpleGrid, Text, ThemeIcon, Tooltip, UnstyledButton } from '@mantine/core';
+import { Text, ThemeIcon, Tooltip, UnstyledButton } from '@mantine/core';
 
 export function SelectIcons({
 	value,
@@ -22,7 +22,7 @@ export function SelectIcons({
 					{label}
 				</Text>
 			) : null}
-			<SimpleGrid cols={5} spacing={6}>
+			<div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
 				{icons.dataSelect.map((item) => {
 					const Icon = icons.findByCode(item.value);
 					const active = item.value === selected;
@@ -32,7 +32,6 @@ export function SelectIcons({
 								aria-label={item.label}
 								aria-pressed={active}
 								onClick={() => onChange?.(item.value)}
-								style={{ display: 'flex', justifyContent: 'center' }}
 							>
 								<ThemeIcon
 									size={36}
@@ -50,7 +49,7 @@ export function SelectIcons({
 						</Tooltip>
 					);
 				})}
-			</SimpleGrid>
+			</div>
 		</div>
 	);
 }

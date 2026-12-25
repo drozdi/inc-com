@@ -1,9 +1,7 @@
 import { useAccountsQuery, useEnumsTypeAccount } from '@/entities/account';
 import { api } from '@/shared/api';
-import {
-	buildAccountSelectOptions,
-	renderAccountSelectOption,
-} from '@/shared/lib/format-account-select-label';
+import { AccountSelect } from '@/shared/lib/account-select';
+import { buildAccountSelectOptions } from '@/shared/lib/format-account-select-label';
 import { Template } from '@/layouts';
 import { Alert, Button, Group, SegmentedControl, Select, Stack, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
@@ -101,14 +99,12 @@ export function ReportsPage() {
 			<Template.Title>Отчёты</Template.Title>
 			<Stack>
 				<Group>
-					<Select
+					<AccountSelect
 						aria-label="Счёт"
 						placeholder="Все счета"
 						data={[{ value: '', label: 'Все счета' }, ...options]}
 						value={accountId}
 						onChange={(value) => writeReportParams({ account: value })}
-						renderOption={renderAccountSelectOption}
-						searchable
 						w={280}
 					/>
 					<Select

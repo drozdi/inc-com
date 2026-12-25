@@ -8,7 +8,7 @@ import { notification } from '@/shared/notification';
 import { getErrorMessage } from '@/shared/utils/error';
 import { ActionIcon, Button, Group, Select, SimpleGrid, TagsInput, Text, TextInput } from '@mantine/core';
 import axios from 'axios';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { TbFileLike, TbLock } from 'react-icons/tb';
 
 function splitKeywords(value: string | null | undefined): string[] {
@@ -18,7 +18,7 @@ function splitKeywords(value: string | null | undefined): string[] {
 		.filter(Boolean);
 }
 
-export function CategotyItem({
+export const CategotyItem = memo(function CategotyItem({
 	category,
 	canManage = false,
 }: {
@@ -175,4 +175,4 @@ export function CategotyItem({
 			</Group>
 		</div>
 	);
-}
+});

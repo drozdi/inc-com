@@ -1,4 +1,6 @@
-import { useAccountsQuery } from '@/entities/account';
+import { useAccountsQuery, useEnumsTypeAccount } from '@/entities/account';
+import { AccountSelect } from '@/shared/lib/account-select';
+import { buildAccountSelectOptions } from '@/shared/lib/format-account-select-label';
 import {
 	useTransactionCategoriesQuery,
 	useEnumsTypeCategory,
@@ -110,6 +112,7 @@ export function CategoryCopyModal({
 	const [loading, setLoading] = useState(false);
 
 	const { data: accountsData } = useAccountsQuery();
+	const accountTypes = useEnumsTypeAccount();
 	const { dataSelect: typeOptions } = useEnumsTypeCategory();
 	const sourceId = sourceAccountId ? Number(sourceAccountId) : 0;
 
@@ -131,11 +134,11 @@ export function CategoryCopyModal({
 
 	const accountOptions = useMemo(
 		() =>
-			(accountsData?.items ?? []).map((account) => ({
-				value: String(account.id),
-				label: account.label,
-			})),
-		[accountsData?.items],
+			buildAccountSelectOptions(
+				accountsData?.items ?? [],
+				accountTypes.findLabelByCode,
+			),
+		[accountsData?.items, accountTypes.findLabelByCode],
 	);
 
 	const filteredCategories = useMemo(
@@ -253,7 +256,7 @@ export function CategoryCopyModal({
 	return (
 		<Modal opened={opened} onClose={onClose} title="Копирование статей">
 			<Stack>
-				<Select
+				<AccountSelect
 					label="Исходный счёт"
 					data={accountOptions}
 					value={sourceAccountId}
@@ -263,15 +266,13 @@ export function CategoryCopyModal({
 						setExpandedIds(new Set());
 					}}
 					placeholder="Выберите счёт"
-					searchable
 				/>
-				<Select
+				<AccountSelect
 					label="Целевой счёт"
 					data={accountOptions}
 					value={targetAccountId}
 					onChange={setTargetAccountId}
 					placeholder="Выберите счёт"
-					searchable
 				/>
 				<Select
 					label="Тип статей"

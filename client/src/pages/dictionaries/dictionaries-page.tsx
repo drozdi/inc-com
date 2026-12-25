@@ -3,13 +3,9 @@ import { Template } from '@/layouts';
 import { CategoriesPage } from '@/pages/categories/categories-page';
 import { ItemsListPage } from '@/pages/items/items-list-page';
 import { readDefaultAccountId } from '@/shared/lib/default-account';
-import {
-	AccountColorDot,
-	buildAccountSelectOptions,
-	getAccountOptionColor,
-	renderAccountSelectOption,
-} from '@/shared/lib/format-account-select-label';
-import { Button, Loader, Select, Stack, Tabs, Text } from '@mantine/core';
+import { AccountSelect } from '@/shared/lib/account-select';
+import { buildAccountSelectOptions } from '@/shared/lib/format-account-select-label';
+import { Button, Loader, Stack, Tabs, Text } from '@mantine/core';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
@@ -97,7 +93,7 @@ export function DictionariesPage({ activeTab }: { activeTab: 'categories' | 'ite
 									accountId={selectedAccountId}
 									embedded
 									toolbarStart={
-										<Select
+										<AccountSelect
 											aria-label="Счёт"
 											placeholder="Счёт"
 											data={accountOptions}
@@ -107,18 +103,7 @@ export function DictionariesPage({ activeTab }: { activeTab: 'categories' | 'ite
 													navigate(`/dictionaries/categories/${value}`, { replace: true });
 												}
 											}}
-											searchable
 											allowDeselect={false}
-											renderOption={renderAccountSelectOption}
-											leftSection={
-												<AccountColorDot
-													color={getAccountOptionColor(
-														accountOptions,
-														String(selectedAccountId),
-													)}
-												/>
-											}
-											leftSectionPointerEvents="none"
 											w={{ base: '100%', sm: 280 }}
 										/>
 									}

@@ -18,12 +18,8 @@ import {
 } from '@/entities/fns';
 import { QrScannerModal } from '@/features/qr-scanner';
 import type { ParsedFiscalQr } from '@/shared/lib/parse-fiscal-qr';
-import {
-	AccountColorDot,
-	buildAccountSelectOptions,
-	getAccountOptionColor,
-	renderAccountSelectOption,
-} from '@/shared/lib/format-account-select-label';
+import { AccountSelect } from '@/shared/lib/account-select';
+import { buildAccountSelectOptions } from '@/shared/lib/format-account-select-label';
 import {
 	calculateExpenseAmount,
 	confirmNegativeBalance,
@@ -44,7 +40,6 @@ import {
 	Group,
 	Modal,
 	NumberInput,
-	Select,
 	SimpleGrid,
 	Stack,
 	Text,
@@ -636,35 +631,14 @@ export function TransactionForm({
 				rightSection={<Text size="sm">{currencyLabel}</Text>}
 				rightSectionWidth={48}
 			/>
-			{isExpense ? (
-				<Button
-					type="button"
-					variant="light"
-					size="sm"
-					leftSection={<TbQrcode size={16} />}
-					onClick={() => setQrOpened(true)}
-					w={{ base: '100%', sm: 'fit-content' }}
-				>
-					Сканировать чек
-				</Button>
-			) : null}
-			<Select
+			<AccountSelect
 				label="Счёт"
 				data={accountOptions}
 				{...accountIdProps}
-				searchable
 				required
-				renderOption={renderAccountSelectOption}
-				leftSection={
-					<AccountColorDot
-						color={getAccountOptionColor(accountOptions, form.values.accountId)}
-					/>
-				}
-				leftSectionPointerEvents="none"
 				placeholder={
 					isAccountsLoading && !accountOptions.length ? 'Загрузка…' : 'Выберите счёт'
 				}
-				nothingFoundMessage="Счета не найдены"
 				w="100%"
 			/>
 			{visibleRecent.length > 0 ? (

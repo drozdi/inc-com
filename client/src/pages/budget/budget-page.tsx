@@ -1,12 +1,10 @@
 import { useAccountsQuery, useEnumsTypeAccount } from '@/entities/account';
 import { useTransactionCategoriesQuery } from '@/entities/transaction-category';
 import { api } from '@/shared/api';
-import {
-	buildAccountSelectOptions,
-	renderAccountSelectOption,
-} from '@/shared/lib/format-account-select-label';
+import { AccountSelect } from '@/shared/lib/account-select';
+import { buildAccountSelectOptions } from '@/shared/lib/format-account-select-label';
 import { Template } from '@/layouts';
-import { Alert, Button, Group, NumberInput, Select, Stack, Switch, Table, Text } from '@mantine/core';
+import { Alert, Button, Group, NumberInput, Stack, Switch, Table, Text } from '@mantine/core';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -100,32 +98,35 @@ export function BudgetPage() {
 		<>
 			<Template.Title>Бюджет</Template.Title>
 			<Stack maw={720}>
-				<Select
+				<AccountSelect
 					aria-label="Счёт"
 					placeholder="Счёт"
 					data={options}
 					value={accountId}
 					onChange={(value) => writeBudgetParams({ account: value })}
-					renderOption={renderAccountSelectOption}
-					searchable
+					allowDeselect={false}
+					w={{ base: '100%', sm: 280 }}
 				/>
-				<Group>
-					<input
-						type="month"
-						value={month}
-						onChange={(event) => writeBudgetParams({ month: event.currentTarget.value })}
-					/>
-					<Switch
-						label="Личный бюджет"
-						checked={isPrivate}
-						onChange={(event) =>
-							writeBudgetParams({ scope: event.currentTarget.checked ? 'private' : 'shared' })
-						}
-					/>
+				<Group justify="space-between">
+					<Group>
+						<input
+							type="month"
+							value={month}
+							onChange={(event) => writeBudgetParams({ month: event.currentTarget.value })}
+						/>
+						<Switch
+							label="Личный бюджет"
+							checked={isPrivate}
+							onChange={(event) =>
+								writeBudgetParams({ scope: event.currentTarget.checked ? 'private' : 'shared' })
+							}
+						/>
+					</Group>
+					<Text size="sm" c="dimmed">
+						Действует с {effectiveFrom ?? 'не задан'}
+					</Text>
 				</Group>
-				<Text size="sm" c="dimmed">
-					Действует с {effectiveFrom ?? 'не задан'}
-				</Text>
+				
 				{message ? <Alert>{message}</Alert> : null}
 				<Table>
 					<Table.Thead>

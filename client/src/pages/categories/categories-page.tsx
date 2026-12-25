@@ -40,6 +40,7 @@ export function CategoriesPage({
 				<Group align="center" wrap="wrap" gap="sm">
 					{toolbarStart}
 					<SegmentedControl
+						size="sm"
 						value={type}
 						onChange={(value) => setType(value === 'income' ? 'income' : 'expense')}
 						data={[

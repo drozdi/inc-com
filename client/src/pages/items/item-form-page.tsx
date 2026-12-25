@@ -69,15 +69,21 @@ export function ItemFormPage() {
 			<Template.Title>{isEdit ? 'Редактирование товара' : 'Новый товар'}</Template.Title>
 			<Stack gap="md" maw={480}>
 				<TextInput
-					label="Название"
+					aria-label="Название"
+					placeholder="Название"
 					required
 					{...form.getInputProps('name')}
 				/>
 				<Textarea
-					label="Описание"
+					aria-label="Описание"
+					placeholder="Описание"
 					{...form.getInputProps('description')}
 				/>
-				<TextInput label="Ед. изм." {...form.getInputProps('unit')} />
+				<TextInput
+					aria-label="Ед. изм."
+					placeholder="Ед. изм."
+					{...form.getInputProps('unit')}
+				/>
 				<Group>
 					<Button
 						onClick={() => form.onSubmit(handleSubmit)()}

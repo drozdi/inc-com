@@ -11,11 +11,9 @@ import { Template } from '@/layouts';
 import type { OperationDraft } from '@/shared/lib/transaction-url';
 import { requestTransferDelete } from '@/entities/transfer';
 import { notification } from '@/shared/notification';
+import { AccountSelect } from '@/shared/lib/account-select';
 import {
-	AccountColorDot,
 	buildAccountSelectOptions,
-	getAccountOptionColor,
-	renderAccountSelectOption,
 	type AccountSelectOption,
 } from '@/shared/lib/format-account-select-label';
 import {
@@ -379,7 +377,7 @@ export function TransferForm({
 		<>
 		<form id="transfer-form" onSubmit={form.onSubmit(handleSubmit)}>
 			<Stack>
-			<Select
+			<AccountSelect
 				label="Счёт списания"
 				data={fromAccountOptions}
 				{...fromAccountProps}
@@ -389,43 +387,20 @@ export function TransferForm({
 					form.setFieldValue('outgoingCategoryId', null);
 					form.setFieldValue('incomingCategoryId', null);
 				}}
-				searchable
 				required
-				renderOption={renderAccountSelectOption}
-				leftSection={
-					<AccountColorDot
-						color={getAccountOptionColor(
-							fromAccountOptions,
-							form.values.fromAccountId,
-						)}
-					/>
-				}
-				leftSectionPointerEvents="none"
 				placeholder={
 					isAccountsLoading && !fromAccountOptions.length
 						? 'Загрузка…'
 						: 'Выберите счёт'
 				}
-				nothingFoundMessage="Счета не найдены"
 				w="100%"
 			/>
-			<Select
+			<AccountSelect
 				label="Счёт зачисления"
 				data={toAccountOptions}
 				{...toAccountProps}
-				searchable
 				required
 				disabled={!fromAccountId}
-				renderOption={renderAccountSelectOption}
-				leftSection={
-					<AccountColorDot
-						color={getAccountOptionColor(
-							toAccountOptions,
-							form.values.toAccountId,
-						)}
-					/>
-				}
-				leftSectionPointerEvents="none"
 				placeholder={
 					!fromAccountId
 						? 'Сначала выберите счёт списания'

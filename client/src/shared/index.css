@@ -7,9 +7,11 @@
 
 @import '@mantine/core/styles.layer.css';
 
-/* :root[data-mantine-color-scheme='dark'] {
-	--mantine-color-body: #002650;
-	--mantine-color-text: #ffffffcc;
-	--mantine-color-default-border: rgba(255, 255, 255, 0.2);
-	--app-shell-border-color: rgba(255, 255, 255, 0.2);
-} */
+.mantine-AppShell-header .mantine-Button-root,
+.mantine-AppShell-footer .mantine-Button-root {
+	--button-height: 36px !important;
+}
+
+.mantine-AppShell-header .mantine-ActionIcon-root {
+	--ai-size: 36px !important;
+}

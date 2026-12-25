@@ -1,13 +1,11 @@
 import { useAccountsQuery, useEnumsTypeAccount } from '@/entities/account';
 import { useItemDelete, useItemsQuery } from '@/entities/item';
 import type { IItem } from '@/entities/item/model/types';
-import {
-	buildAccountSelectOptions,
-	renderAccountSelectOption,
-} from '@/shared/lib/format-account-select-label';
+import { AccountSelect } from '@/shared/lib/account-select';
+import { buildAccountSelectOptions } from '@/shared/lib/format-account-select-label';
 import { Template } from '@/layouts';
 import { DataColumn, TableData, TableSearch } from '@/shared/ui/table';
-import { Anchor, Button, Group, Select, Stack } from '@mantine/core';
+import { Anchor, Button, Group, Stack } from '@mantine/core';
 import { useCallback, useMemo, useState } from 'react';
 import { TbPencil, TbTrash } from 'react-icons/tb';
 import { Link, useNavigate } from 'react-router-dom';
@@ -78,22 +76,20 @@ export function ItemsListPage({ embedded = false }: { embedded?: boolean }) {
 		<>
 			{embedded ? null : <Template.Title>Товары</Template.Title>}
 			<Stack gap="md">
-				<Group justify="space-between" align="flex-end" wrap="wrap">
-					<Group align="flex-end" wrap="wrap">
+				<Group justify="space-between" align="center" wrap="wrap">
+					<Group align="center" wrap="wrap">
 						<TableSearch
-							label="Название"
+							aria-label="Название"
 							placeholder="Введите название товара"
 							onChange={setSearch}
 							maw={320}
 							w="100%"
 						/>
-						<Select
-							label="Счёт"
+						<AccountSelect
+							aria-label="Счёт"
 							data={accountOptions}
 							value={accountId}
 							onChange={setAccountId}
-							renderOption={renderAccountSelectOption}
-							searchable
 							clearable
 							placeholder="Все счета"
 							w={280}
