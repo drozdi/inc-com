@@ -1,10 +1,25 @@
 import { Select, type SelectProps } from '@mantine/core';
+import { useEffect, useMemo } from 'react';
 import {
 	AccountColorDot,
 	getAccountOptionColor,
+	pinDefaultAccountOption,
 	renderAccountSelectOption,
 	type AccountSelectOption,
 } from '@/shared/lib/format-account-select-label';
+import { useDefaultAccountId } from '@/shared/lib/use-default-account-id';
+
+function allowsAllAccounts(
+	data: AccountSelectOption[],
+	placeholder: string | undefined,
+	clearable: boolean | undefined,
+): boolean {
+	return (
+		Boolean(clearable) ||
+		placeholder === 'Все счета' ||
+		data.some((option) => option.value === '' || option.label === 'Все счета')
+	);
+}
 
 export function AccountSelect({
 	data,
@@ -17,6 +32,29 @@ export function AccountSelect({
 	data: AccountSelectOption[];
 }) {
 	const selected = typeof value === 'string' ? value : null;
+	const { data: defaultAccountId } = useDefaultAccountId();
+	const options = useMemo(
+		() => pinDefaultAccountOption(data, defaultAccountId),
+		[data, defaultAccountId],
+	);
+	const { onChange, clearable } = props;
+
+	useEffect(() => {
+		if (allowsAllAccounts(data, placeholder, clearable)) {
+			return;
+		}
+		if (selected) {
+			return;
+		}
+		if (!defaultAccountId) {
+			return;
+		}
+		const next = String(defaultAccountId);
+		if (!options.some((option) => option.value === next)) {
+			return;
+		}
+		onChange?.(next, options.find((option) => option.value === next)!);
+	}, [clearable, data, defaultAccountId, onChange, options, placeholder, selected]);
 
 	return (
 		<Select
@@ -24,11 +62,11 @@ export function AccountSelect({
 			placeholder={placeholder}
 			nothingFoundMessage={nothingFoundMessage}
 			searchable={searchable}
-			data={data}
+			data={options}
 			value={value}
 			renderOption={renderAccountSelectOption}
 			leftSection={
-				<AccountColorDot color={getAccountOptionColor(data, selected)} />
+				<AccountColorDot color={getAccountOptionColor(options, selected)} />
 			}
 			leftSectionPointerEvents="none"
 			{...props}

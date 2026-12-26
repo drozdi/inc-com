@@ -1,6 +1,6 @@
 import { InOutLink } from '@/features/auth/in-out-link';
 import { PersonalLink } from '@/features/lk/personal-link';
-import { MobileBottomNav } from '@/features/menu/mobile-bottom-nav';
+import { MOBILE_BOTTOM_NAV_HEIGHT, MobileBottomNav } from '@/features/menu/mobile-bottom-nav';
 import { AddMenu, MainMenu } from '@/features/menu/sidebar';
 import { useBreakpoint } from '@/shared/hooks';
 import { transactionNewUrl } from '@/shared/lib/transaction-url';
@@ -17,7 +17,7 @@ import {
 	ScrollArea,
 } from '@mantine/core';
 import { useEffect, useMemo } from 'react';
-import { TbArrowBarLeft, TbArrowBarRight, TbArrowLeft, TbReceipt } from 'react-icons/tb';
+import { TbArrowBarLeft, TbArrowBarRight, TbArrowLeft, TbReceipt, TbSearch } from 'react-icons/tb';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ThemeBtn } from './components/theme-btn';
 import { useStoreTemplate } from '@/shared/stores/template';
@@ -37,6 +37,7 @@ export function MainLayout() {
 		true,
 	);
 	const hasFooter = useStoreTemplate((state) => state.templates['footer'] != null);
+	const mobileNavOffset = breakpoint ? MOBILE_BOTTOM_NAV_HEIGHT : 0;
 
 	useEffect(() => {
 		closeMobile();
@@ -98,6 +99,15 @@ export function MainLayout() {
 							<Template.Slot name="title" />
 						</Title>
 						<Template.Slot name="header" />
+						<ActionIcon
+							component={Link}
+							to="/search"
+							variant="subtle"
+							aria-label="Поиск по позициям"
+							style={{ flexShrink: 0 }}
+						>
+							<TbSearch size={20} />
+						</ActionIcon>
 					</Group>
 					<Group wrap="nowrap" gap="xs" visibleFrom="sm" style={{ flexShrink: 0 }}>
 						<AddMenu />
@@ -143,18 +153,9 @@ export function MainLayout() {
 			</AppShell.Navbar>
 			<AppShell.Main>
 				<ScrollArea
-					h={`calc(100vh - var(--app-shell-header-height, 0px) - var(--app-shell-footer-height, 0px))`}
+					h={`calc(100vh - var(--app-shell-header-height, 0px) - var(--app-shell-footer-height, 0px) - ${mobileNavOffset}px)`}
 				>
-					<Container
-						size="xl"
-						p="md"
-						pb={{
-							base: hasFooter
-								? 'calc(140px + env(safe-area-inset-bottom, 0px))'
-								: 'calc(84px + env(safe-area-inset-bottom, 0px))',
-							sm: 'md',
-						}}
-					>
+					<Container size="xl" p="md">
 						<Outlet />
 					</Container>
 				</ScrollArea>

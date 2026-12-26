@@ -10,9 +10,7 @@ import {
 	requestCategoryDelete,
 	requestCategoryList,
 	requestCategoryRead,
-	requestCategoryReorder,
 	requestCategoryUpdate,
-	type ICategoryReorderItem,
 	type IRequestCategoryList,
 } from './transaction-category';
 
@@ -80,28 +78,6 @@ export function useTransactionCategoryUpdate() {
 			await queryClient.invalidateQueries({ queryKey: [CATEGORIES_KEY] });
 			queryClient.invalidateQueries({
 				queryKey: [CATEGORIES_KEY, variables.id],
-			});
-		},
-	});
-}
-
-export function useTransactionCategoryReorder() {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: ({
-			accountId,
-			items,
-		}: {
-			accountId: number;
-			items: ICategoryReorderItem[];
-		}) => requestCategoryReorder(accountId, items),
-		onSuccess: async (_data, variables) => {
-			await queryClient.invalidateQueries({ queryKey: [CATEGORIES_KEY] });
-			await queryClient.refetchQueries({
-				queryKey: [
-					CATEGORIES_KEY,
-					buildTransactionCategoriesQueryParams(variables.accountId),
-				],
 			});
 		},
 	});

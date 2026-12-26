@@ -30,7 +30,7 @@ final class TokenCipher
         }
         if (!$this->isEnabled()) {
             if ($this->requireSecret) {
-                throw new \RuntimeException('Token encryption secret is required in prod');
+                throw new \RuntimeException('Не задан INCCOM_FNS_SECRET');
             }
 
             return $plaintext;

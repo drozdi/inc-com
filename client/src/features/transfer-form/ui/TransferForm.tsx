@@ -21,7 +21,7 @@ import {
 	getBalanceAfterDebit,
 	willBalanceGoNegative,
 } from '@/shared/lib/negative-balance';
-import { balanceInputProps } from '@/shared/utils/number-format';
+import { moneyInputProps } from '@/shared/utils/number-format';
 import { getErrorMessage } from '@/shared/utils/error';
 import {
 	Button,
@@ -462,7 +462,7 @@ export function TransferForm({
 				}
 				rightSectionWidth={56}
 				{...form.getInputProps('amount')}
-				{...balanceInputProps}
+				{...moneyInputProps}
 				required
 				w="100%"
 			/>

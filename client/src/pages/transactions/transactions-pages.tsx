@@ -27,6 +27,7 @@ import { useStoreUserProfile } from '@/entities/user';
 import { useBreakpoint } from '@/shared/hooks';
 import { TransactionTableWidget } from '@/widgets';
 import {
+	Anchor,
 	Button,
 	CloseButton,
 	Collapse,
@@ -42,7 +43,7 @@ import { useDebouncedCallback } from '@mantine/hooks';
 import dayjs from 'dayjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { TbFilter, TbSearch } from 'react-icons/tb';
-import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 const JOURNAL_FILTER_DEBOUNCE_MS = 400;
 
@@ -294,10 +295,13 @@ export function TransactionsListPage() {
 		{ accountId: accountId ?? 0, limit: 2000, offset: 0 },
 		{ enabled: (accountId ?? 0) > 0 },
 	);
-	const categoryOptions = (journalCategories.data?.items ?? []).map((category) => ({
-		value: String(category.id),
-		label: category.label,
-	}));
+	const categoryOptions = [
+		{ value: '', label: 'Все статьи' },
+		...(journalCategories.data?.items ?? []).map((category) => ({
+			value: String(category.id),
+			label: category.label,
+		})),
+	];
 	const filtersActive = Boolean(
 		typeFilter || dateFrom || dateTo || queryText || authorFilter || categoryFilter,
 	);
@@ -330,6 +334,18 @@ export function TransactionsListPage() {
 		/>
 	);
 
+	const searchPageHref = (() => {
+		const params = new URLSearchParams();
+		if (draft.q.trim()) {
+			params.set('q', draft.q.trim());
+		}
+		if (selectedAccountId) {
+			params.set('account', selectedAccountId);
+		}
+		const query = params.toString();
+		return query ? `/search?${query}` : '/search';
+	})();
+
 	return (
 		<>
 			<Template.Title>Журнал</Template.Title>
@@ -356,6 +372,9 @@ export function TransactionsListPage() {
 						/>
 						{accountSelect}
 					</Group>
+					<Anchor component={Link} to={searchPageHref} size="sm">
+						Поиск по позициям
+					</Anchor>
 					<Group gap="xs" wrap="wrap">
 						{[
 							{ value: 'today', label: 'Сегодня' },
@@ -429,11 +448,15 @@ export function TransactionsListPage() {
 								<Select
 									aria-label="Статья"
 									data={categoryOptions}
-									value={draft.category}
+									value={draft.category ?? ''}
 									clearable
 									searchable
 									placeholder="Все статьи"
-									onChange={(value) => setJournalParams({ category: value })}
+									onChange={(value) =>
+										setJournalParams({
+											category: value && value !== '' ? value : null,
+										})
+									}
 									w={{ base: '100%', sm: 240 }}
 								/>
 							) : null}

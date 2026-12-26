@@ -11,6 +11,7 @@ import {
 	parseDefaultAccountId,
 	readDefaultAccountId,
 } from '@/shared/lib/default-account';
+import { invalidateDefaultAccountId } from '@/shared/lib/use-default-account-id';
 import { transactionNewUrl, transferNewUrl } from '@/shared/lib/transaction-url';
 import classes from '@/shared/ui/light-card.module.css';
 import { formatBalance } from '@/shared/utils/number-format';
@@ -239,10 +240,12 @@ export function AccountListWidget() {
 
 	function makeDefault(account: IAccount) {
 		setDefaultId(account.id);
-		void userDataApi.upsert({
-			code: DEFAULT_ACCOUNT_CODE,
-			value: account.id,
-		});
+		void userDataApi
+			.upsert({
+				code: DEFAULT_ACCOUNT_CODE,
+				value: account.id,
+			})
+			.then(() => invalidateDefaultAccountId());
 	}
 
 	function handleDelete(account: IAccount) {
@@ -259,10 +262,12 @@ export function AccountListWidget() {
 				void deleteMutation.mutateAsync(account.id).then(() => {
 					if (defaultId === account.id) {
 						setDefaultId(undefined);
-						void userDataApi.upsert({
-							code: DEFAULT_ACCOUNT_CODE,
-							value: null,
-						});
+						void userDataApi
+							.upsert({
+								code: DEFAULT_ACCOUNT_CODE,
+								value: null,
+							})
+							.then(() => invalidateDefaultAccountId());
 					}
 				});
 			},

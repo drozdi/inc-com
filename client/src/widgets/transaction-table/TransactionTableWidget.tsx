@@ -16,7 +16,7 @@ import {
 	formatTransferActionLabel,
 	formatTransferCounterpartyLine,
 } from '@/shared/lib/format-transfer-counterparty';
-import { formatBalance } from '@/shared/utils/number-format';
+import { formatBalance, formatMoney } from '@/shared/utils/number-format';
 import {
 	ActionIcon,
 	Alert,
@@ -200,7 +200,9 @@ function formatTransactionAmount(
 ): string {
 	const formatted = formatBalance(transaction.amount);
 	if (transaction.transferId === null) {
-		return isExpenseType(transaction.type) ? `−${formatted}` : formatted;
+		const signed = isExpenseType(transaction.type) ? `−${formatted}` : formatted;
+		const currency = resolveAccountCurrency(accountsById, transaction.accountId);
+		return currency ? `${signed} ${currency}` : signed;
 	}
 
 	const currencies = transferEndpointCurrencies(transaction, accountsById);
@@ -274,16 +276,16 @@ function formatItemsSummary(
 	return `${formatPositionCount(items.length)}: ${names}`;
 }
 
-function formatItemLineSum(item: ITransactionItem): string {
+function formatItemLineSum(item: ITransactionItem, currency?: string | null): string {
 	if (item.sum != null && item.sum !== '') {
-		return formatBalance(item.sum);
+		return formatMoney(item.sum, currency);
 	}
 	const quantity = Number(item.quantity);
 	const price = Number(item.price);
 	const line =
 		(Number.isFinite(quantity) ? quantity : 0) *
 		(Number.isFinite(price) ? price : 0);
-	return formatBalance(line);
+	return formatMoney(line, currency);
 }
 
 function localCalendarDay(value: string): { key: string; label: string } | null {
@@ -452,6 +454,67 @@ function dayNetAmount(entries: JournalEntry[]): number {
 	}, 0);
 }
 
+function dayNetLabel(
+	entries: JournalEntry[],
+	accountsById: Map<number, JournalAccount>,
+): { net: number; text: string } {
+	const byCurrency = new Map<string, number>();
+	for (const entry of entries) {
+		if (entry.kind !== 'transaction' || entry.transaction.transferId !== null) {
+			continue;
+		}
+		const currency =
+			resolveAccountCurrency(accountsById, entry.transaction.accountId) ?? '';
+		byCurrency.set(
+			currency,
+			(byCurrency.get(currency) ?? 0) + signedJournalAmount(entry.transaction),
+		);
+	}
+	const net = dayNetAmount(entries);
+	if (byCurrency.size === 0) {
+		const currencies = new Set<string>();
+		for (const entry of entries) {
+			switch (entry.kind) {
+				case 'transaction': {
+					const currency = resolveAccountCurrency(
+						accountsById,
+						entry.transaction.accountId,
+					);
+					if (currency) {
+						currencies.add(currency);
+					}
+					break;
+				}
+				case 'transfer-pair': {
+					const from = resolveAccountCurrency(
+						accountsById,
+						entry.outgoing.accountId,
+					);
+					const to = resolveAccountCurrency(
+						accountsById,
+						entry.incoming.accountId,
+					);
+					if (from) currencies.add(from);
+					if (to) currencies.add(to);
+					break;
+				}
+				default: {
+					const unexpected: never = entry;
+					return unexpected;
+				}
+			}
+		}
+		const signed = `${net < 0 ? '−' : '+'}${formatBalance(Math.abs(net))}`;
+		const only = currencies.size === 1 ? [...currencies][0] : null;
+		return { net, text: only ? `${signed} ${only}` : signed };
+	}
+	const parts = [...byCurrency.entries()].map(([currency, value]) => {
+		const signed = `${value < 0 ? '−' : '+'}${formatBalance(Math.abs(value))}`;
+		return currency ? `${signed} ${currency}` : signed;
+	});
+	return { net, text: parts.join(' · ') };
+}
+
 function amountTone(type: ITransaction['type'], isTransfer: boolean): string {
 	if (isTransfer) {
 		return 'var(--mantine-color-gray-7)';
@@ -463,10 +526,12 @@ function TransactionAmountCell({
 	transaction,
 	amountText,
 	view,
+	currency,
 }: {
 	transaction: ITransaction;
 	amountText: string;
 	view: 'goods' | 'categories';
+	currency?: string | null;
 }) {
 	const [opened, setOpened] = useState(false);
 	const showItems = showsItemBreakdown(transaction);
@@ -511,8 +576,8 @@ function TransactionAmountCell({
 									ta="left"
 								>
 									{view === 'categories'
-										? `${articleLabel(item)} · ${formatItemLineSum(item)}`
-										: `${goodsLabel(item)} · ${item.quantity} · ${formatBalance(item.price)} · ${formatItemLineSum(item)}`}
+										? `${articleLabel(item)} · ${formatItemLineSum(item, currency)}`
+										: `${goodsLabel(item)} · ${item.quantity} · ${formatMoney(item.price, currency)} · ${formatItemLineSum(item, currency)}`}
 								</Text>
 							))}
 						</Stack>
@@ -626,6 +691,7 @@ function TransactionJournalRow({
 					transaction={transaction}
 					amountText={formatTransactionAmount(transaction, accountsById)}
 					view={view}
+					currency={resolveAccountCurrency(accountsById, transaction.accountId)}
 				/>
 				<DeleteOperationButton onDelete={onDelete} />
 			</Group>
@@ -961,8 +1027,8 @@ export function TransactionTableWidget({
 			<Group gap="md">
 				{currencyTotals.map((row) => (
 					<Text key={row.currency} size="sm">
-						Доход +{formatBalance(row.income)} · Расход −{formatBalance(row.expense)} · Итого{' '}
-						{formatBalance(row.net)} {row.currency}
+						Доход +{formatMoney(row.income, row.currency)} · Расход −{formatMoney(row.expense, row.currency)} · Итого{' '}
+						{formatMoney(row.net, row.currency)}
 					</Text>
 				))}
 			</Group>
@@ -970,7 +1036,7 @@ export function TransactionTableWidget({
 		<Paper radius="md" withBorder>
 			<Stack gap={0}>
 				{dayGroups.map((group) => {
-					const net = dayNetAmount(group.entries);
+					const dayTotal = dayNetLabel(group.entries, accountsById);
 					return (
 					<Stack key={group.key} gap={0}>
 						<Group
@@ -986,10 +1052,9 @@ export function TransactionTableWidget({
 							<Text
 								size="xs"
 								fw={600}
-								c={net < 0 ? 'red' : 'green'}
+								c={dayTotal.net < 0 ? 'red' : 'green'}
 							>
-								{net < 0 ? '−' : '+'}
-								{formatBalance(Math.abs(net))}
+								{dayTotal.text}
 							</Text>
 						</Group>
 						{group.entries.map((entry, index) => (

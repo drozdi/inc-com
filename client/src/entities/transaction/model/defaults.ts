@@ -19,6 +19,7 @@ export const defaultTransaction: ITransaction = {
 	fd: null,
 	hasReceipt: false,
 	receiptJson: null,
+	receiptQr: null,
 	transferId: null,
 	transferCounterparty: null,
 	items: [],

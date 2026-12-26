@@ -1,6 +1,6 @@
 import { useItemsQuery } from '@/entities/item';
 import type { ITransactionCreateItem } from '@/entities/transaction';
-import { formatBalance } from '@/shared/utils/number-format';
+import { formatMoney, moneyInputProps } from '@/shared/utils/number-format';
 import {
 	ActionIcon,
 	Box,
@@ -24,6 +24,7 @@ interface TransactionItemsEditorProps {
 	onChange: (items: ITransactionCreateItem[]) => void;
 	categories?: ArticleOption[];
 	accountId?: number;
+	currency?: string | null;
 	disabled?: boolean;
 	onApplyTotal?: (total: number) => void;
 }
@@ -213,9 +214,9 @@ function TransactionItemRow({
 				value={Number(item.price)}
 				onChange={(value) => onUpdate({ price: String(value ?? 0) })}
 				min={0}
-				decimalScale={2}
 				hideControls
 				disabled={disabled}
+				{...moneyInputProps}
 			/>
 			<ActionIcon
 				variant="subtle"
@@ -235,6 +236,7 @@ export function TransactionItemsEditor({
 	items,
 	onChange,
 	categories = [],
+	currency,
 	disabled = false,
 	onApplyTotal,
 }: TransactionItemsEditorProps) {
@@ -307,7 +309,7 @@ export function TransactionItemsEditor({
 					disabled={disabled || !onApplyTotal}
 					onClick={() => onApplyTotal?.(total)}
 				>
-					Итого {formatBalance(total)}
+					Итого {formatMoney(total, currency)}
 				</Button>
 			</Group>
 		</Stack>

@@ -244,13 +244,7 @@ class FnsReceiptService
     private function checkAndGet(User $user, array $fields): array
     {
         $qr = $this->fiscalQrBuilder->build($fields);
-        $session = $this->openSession($user);
-
-        try {
-            $ticket = $this->mobileFnsClient->getTicket($session['sessionId'], $qr, $session['deviceId']);
-        } catch (MobileFnsException $e) {
-            throw new BadRequestHttpException($e->getMessage(), $e);
-        }
+        $ticket = $this->loadTicket($user, $qr);
 
         $message = $ticket['statusDescription'] ?? null;
 
@@ -264,6 +258,29 @@ class FnsReceiptService
             'ticket' => $ticket,
             'items' => $items,
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function loadTicket(User $user, string $qr): array
+    {
+        $session = $this->openSession($user);
+
+        try {
+            return $this->mobileFnsClient->getTicket($session['sessionId'], $qr, $session['deviceId']);
+        } catch (MobileFnsException $e) {
+            if (498 !== $e->getCode()) {
+                throw new BadRequestHttpException($e->getMessage(), $e);
+            }
+        }
+
+        $session = $this->openSession($user);
+        try {
+            return $this->mobileFnsClient->getTicket($session['sessionId'], $qr, $session['deviceId']);
+        } catch (MobileFnsException $e) {
+            throw new BadRequestHttpException($e->getMessage(), $e);
+        }
     }
 
     /**
@@ -285,6 +302,12 @@ class FnsReceiptService
         try {
             $session = $this->mobileFnsClient->refresh($refresh, $credential->getDeviceId());
         } catch (MobileFnsException $e) {
+            if (498 === $e->getCode()) {
+                throw new BadRequestHttpException(
+                    'Сессия ФНС недействительна. Подтвердите телефон заново в настройках проверки чеков.',
+                    $e,
+                );
+            }
             throw new BadRequestHttpException($e->getMessage(), $e);
         }
 

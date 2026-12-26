@@ -19,6 +19,7 @@ import { CategoriesPage } from '@/pages/categories/categories-page';
 import { DictionariesPage } from '@/pages/dictionaries';
 
 import { BudgetPage } from '@/pages/budget/budget-page';
+import { SearchPage } from '@/pages/search';
 import { ReportsPage } from '@/pages/reports/reports-page';
 import { SettingsPage } from '@/pages/settings/settings-page';
 import { ItemFormPage } from '@/pages/items';
@@ -175,6 +176,7 @@ export function AppRouters() {
 				{ path: 'budget', element: <BudgetPage /> },
 				{ path: 'reports', element: <ReportsPage /> },
 				{ path: 'journal', element: <TransactionsListPage /> },
+				{ path: 'search', element: <SearchPage /> },
 
 				{
 

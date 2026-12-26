@@ -110,6 +110,8 @@ function mapTransactionPayload(
 
 		'receiptJson',
 
+		'receiptQr',
+
 	] as const) {
 
 		if (data[key] !== undefined) {

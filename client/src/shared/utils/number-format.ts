@@ -15,6 +15,16 @@ export function formatBalance(amount: number | string | null | undefined = 0): s
 	return value.toLocaleString('ru-RU', balanceFormatOptions);
 }
 
+/** Сумма в денежном формате с валютой: 100,99 RUB */
+export function formatMoney(
+	amount: number | string | null | undefined = 0,
+	currency?: string | null,
+): string {
+	const formatted = formatBalance(amount);
+	const code = currency?.trim();
+	return code ? `${formatted} ${code}` : formatted;
+}
+
 export const numberFormat = formatBalance;
 
 export const balanceInputProps = {
@@ -22,4 +32,9 @@ export const balanceInputProps = {
 	decimalSeparator: ',',
 	decimalScale: 2,
 	fixedDecimalScale: false,
+} as const;
+
+export const moneyInputProps = {
+	...balanceInputProps,
+	fixedDecimalScale: true,
 } as const;

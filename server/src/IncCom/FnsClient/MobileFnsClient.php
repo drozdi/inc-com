@@ -140,7 +140,7 @@ final class MobileFnsClient
         $headerSize = (int) curl_getinfo($curl, CURLINFO_HEADER_SIZE);
         curl_close($curl);
 
-        return $this->decode($status, substr($raw, $headerSize), $allowEmpty);
+        return $this->decode($status, substr($raw, $headerSize), $path, $allowEmpty);
     }
 
     private function secret(): string
@@ -176,7 +176,7 @@ final class MobileFnsClient
     /**
      * @return array<string, mixed>
      */
-    private function decode(int $status, string $raw, bool $allowEmpty = false): array
+    private function decode(int $status, string $raw, string $path, bool $allowEmpty = false): array
     {
         try {
             $data = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
@@ -185,7 +185,7 @@ final class MobileFnsClient
         }
 
         if ($status >= 400) {
-            throw new MobileFnsException($this->errorMessage($data, $raw, $status), $status);
+            throw new MobileFnsException($this->errorMessage($data, $raw, $status, $path), $status);
         }
 
         if (!is_array($data)) {
@@ -199,27 +199,57 @@ final class MobileFnsClient
         return $data;
     }
 
-    private function errorMessage(mixed $data, string $raw, int $status): string
+    private function errorMessage(mixed $data, string $raw, int $status, string $path): string
     {
         if (429 === $status) {
             return 'ФНС ограничила частоту запросов. Подождите несколько минут и повторите, не запрашивая код повторно.';
+        }
+
+        if (401 === $status || 498 === $status) {
+            return 'Сессия ФНС недействительна. Подтвердите телефон заново в настройках проверки чеков.';
+        }
+
+        if (503 === $status) {
+            return 'ФНС временно недоступна. Повторите позже.';
+        }
+
+        if (422 === $status) {
+            if (str_contains($path, '/auth/phone/verify')) {
+                return 'Неверный или просроченный код из SMS. Запросите код заново.';
+            }
+            if (str_contains($path, '/ticket')) {
+                return 'ФНС не приняла данные чека. Проверьте QR, сумму, дату и фискальные реквизиты.';
+            }
+
+            return 'ФНС отклонила запрос. Проверьте данные и повторите.';
         }
 
         if (is_array($data)) {
             foreach (['message', 'error', 'description'] as $key) {
                 $value = $data[$key] ?? null;
                 if (is_string($value) && '' !== trim($value)) {
-                    return trim($value);
+                    return $this->translateFnsText(trim($value));
                 }
             }
         }
 
         $trimmed = trim($raw);
         if ('' !== $trimmed && !str_starts_with($trimmed, '{') && !str_starts_with($trimmed, '<')) {
-            return mb_substr($trimmed, 0, 300);
+            return $this->translateFnsText(mb_substr($trimmed, 0, 300));
         }
 
         return 'ФНС вернула ошибку '.$status;
+    }
+
+    private function translateFnsText(string $text): string
+    {
+        return match ($text) {
+            'Unauthorized' => 'Сессия ФНС недействительна. Подтвердите телефон заново в настройках проверки чеков.',
+            'Incorrect phone' => 'Некорректный номер телефона.',
+            'Incorrect code' => 'Некорректный код из SMS.',
+            'Client request error' => 'ФНС отклонила запрос. Проверьте данные и повторите.',
+            default => $text,
+        };
     }
 
     /**

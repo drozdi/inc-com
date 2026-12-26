@@ -6,6 +6,7 @@ import {
 	readDefaultAccountId,
 } from '@/shared/lib/default-account';
 import { AccountSelect } from '@/shared/lib/account-select';
+import { invalidateDefaultAccountId } from '@/shared/lib/use-default-account-id';
 import { buildAccountSelectOptions } from '@/shared/lib/format-account-select-label';
 import { transactionNewUrl } from '@/shared/lib/transaction-url';
 import { Button, Group } from '@mantine/core';
@@ -36,10 +37,12 @@ export function DefaultAccountBar() {
 	function save(value: string | null) {
 		setAccountId(value);
 		const id = parseDefaultAccountId(value);
-		void userDataApi.upsert({
-			code: DEFAULT_ACCOUNT_CODE,
-			value: id ?? null,
-		});
+		void userDataApi
+			.upsert({
+				code: DEFAULT_ACCOUNT_CODE,
+				value: id ?? null,
+			})
+			.then(() => invalidateDefaultAccountId());
 	}
 
 	return (

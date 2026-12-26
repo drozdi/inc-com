@@ -2,42 +2,6 @@
 	border: 1px solid transparent;
 	border-radius: var(--mantine-radius-sm);
 	padding: 2px 4px;
-	transition: background-color 120ms ease, border-color 120ms ease;
-}
-
-.rowDragging {
-	opacity: 0.35;
-}
-
-.rowOverlay {
-	border: 1px solid var(--mantine-color-blue-5);
-	border-radius: var(--mantine-radius-sm);
-	padding: 2px 4px;
-	background: var(--mantine-color-body);
-	box-shadow: var(--mantine-shadow-sm);
-}
-
-.rowDropTarget {
-	border-color: var(--mantine-color-blue-5);
-	background-color: light-dark(
-		var(--mantine-color-blue-0),
-		var(--mantine-color-dark-5)
-	);
-}
-
-.dragHandle {
-	cursor: grab;
-	color: var(--mantine-color-dimmed);
-	flex-shrink: 0;
-	touch-action: none;
-}
-
-.dragHandle:active {
-	cursor: grabbing;
-}
-
-.sortButton {
-	flex-shrink: 0;
 }
 
 .toggle,
@@ -56,22 +20,4 @@
 
 .toggle {
 	cursor: pointer;
-}
-
-.rootDrop {
-	border: 1px dashed var(--mantine-color-default-border);
-	border-radius: var(--mantine-radius-sm);
-	padding: 8px 10px;
-	color: var(--mantine-color-dimmed);
-	font-size: 12px;
-	text-align: center;
-}
-
-.rootDropActive {
-	border-color: var(--mantine-color-blue-5);
-	background-color: light-dark(
-		var(--mantine-color-blue-0),
-		var(--mantine-color-dark-5)
-	);
-	color: var(--mantine-color-blue-filled);
 }

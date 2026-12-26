@@ -16,8 +16,9 @@ import {
 	type FnsReceiptItem,
 	type FnsReceiptPayload,
 } from '@/entities/fns';
-import { QrScannerModal } from '@/features/qr-scanner';
-import type { ParsedFiscalQr } from '@/shared/lib/parse-fiscal-qr';
+import { QrScannerModal, QrViewModal } from '@/features/qr-scanner';
+import { buildFiscalQr } from '@/shared/lib/build-fiscal-qr';
+import { parseFiscalQr, type ParsedFiscalQr } from '@/shared/lib/parse-fiscal-qr';
 import { AccountSelect } from '@/shared/lib/account-select';
 import { buildAccountSelectOptions } from '@/shared/lib/format-account-select-label';
 import {
@@ -32,7 +33,7 @@ import type { OperationDraft } from '@/shared/lib/transaction-url';
 import { api } from '@/shared/api';
 import { notification } from '@/shared/notification';
 import { getErrorMessage } from '@/shared/utils/error';
-import { formatBalance } from '@/shared/utils/number-format';
+import { formatMoney, moneyInputProps } from '@/shared/utils/number-format';
 import {
 	Alert,
 	Button,
@@ -117,6 +118,7 @@ export function TransactionForm({
 	const [searchParams] = useSearchParams();
 	const amountInputRef = useRef<HTMLInputElement>(null);
 	const [qrOpened, setQrOpened] = useState(searchParams.get('scan') === '1');
+	const [qrViewOpened, setQrViewOpened] = useState(false);
 	const [receiptJson, setReceiptJson] = useState<Record<string, unknown> | null>(null);
 	const [receiptOpened, setReceiptOpened] = useState(false);
 	const [receiptOpen, setReceiptOpen] = useState(searchParams.get('scan') === '1');
@@ -267,6 +269,7 @@ export function TransactionForm({
 
 	useEffect(() => {
 		if (transactionData?.id && id) {
+			const parsedQr = parseFiscalQr(transactionData.receiptQr ?? '');
 			form.setValues({
 				type: transactionData.type,
 				accountId: String(transactionData.accountId),
@@ -281,8 +284,8 @@ export function TransactionForm({
 				fpd: transactionData.fpd ?? '',
 				fp: transactionData.fp ?? '',
 				fd: transactionData.fd ?? '',
-				fiscalT: '',
-				fiscalN: '1',
+				fiscalT: parsedQr.t ?? '',
+				fiscalN: parsedQr.n ?? '1',
 				mcc: transactionData.mcc ?? '',
 				items: transactionData.items.map((item) => ({
 					itemId: item.itemId ?? 0,
@@ -520,6 +523,19 @@ export function TransactionForm({
 			if (receiptJson && !transactionData?.hasReceipt) {
 				payload.receiptJson = receiptJson;
 			}
+			const receiptQr = buildFiscalQr({
+				fn: values.fn,
+				fd: values.fd,
+				fp: values.fp,
+				fpd: values.fpd,
+				amount: values.amount,
+				date: values.date,
+				t: values.fiscalT,
+				n: values.fiscalN,
+			});
+			if (receiptQr) {
+				payload.receiptQr = receiptQr;
+			}
 		} else {
 			payload.amount = Number(values.amount).toFixed(2);
 		}
@@ -615,14 +631,25 @@ export function TransactionForm({
 		(accountsData?.items ?? []).find((account) => String(account.id) === form.values.accountId)
 			?.currency || '₽';
 	const receiptStatus = hasReceipt ? 'позиции загружены' : form.values.fn ? 'QR прочитан' : 'нет чека';
+	const fiscalQr = buildFiscalQr({
+		fn: form.values.fn,
+		fd: form.values.fd,
+		fp: form.values.fp,
+		fpd: form.values.fpd,
+		amount: form.values.amount,
+		date: form.values.date,
+		t: form.values.fiscalT,
+		n: form.values.fiscalN,
+	});
+	const receiptScanned = Boolean(form.values.fn) && Boolean(fiscalQr);
 
 	const operationFields = (
 		<Stack gap="xs">
 			<NumberInput
 				label="Сумма"
 				size="lg"
-				decimalScale={2}
 				min={0}
+				{...moneyInputProps}
 				{...form.getInputProps('amount')}
 				required
 				w="100%"
@@ -696,8 +723,8 @@ export function TransactionForm({
 			<TextInput label="Комментарий" {...form.getInputProps('comment')} w="100%" />
 			{isExpense && form.values.items.length > 0 && amountDiscrepancy !== 0 ? (
 				<Text size="sm" c="yellow.8">
-					Сумма позиций {formatBalance(lineTotal)} · введено {formatBalance(Number(form.values.amount) || 0)}.
-					Расхождение {formatBalance(amountDiscrepancy)} — в учёт пойдёт введённая сумма.
+					Сумма позиций {formatMoney(lineTotal, currencyLabel)} · введено {formatMoney(Number(form.values.amount) || 0, currencyLabel)}.
+					Расхождение {formatMoney(amountDiscrepancy, currencyLabel)} — в учёт пойдёт введённая сумма.
 				</Text>
 			) : null}
 		</Stack>
@@ -715,6 +742,11 @@ export function TransactionForm({
 				<Button type="button" size="sm" variant="light" onClick={() => setQrOpened(true)}>
 					Сканировать QR
 				</Button>
+				{receiptScanned ? (
+					<Button type="button" size="sm" variant="light" onClick={() => setQrViewOpened(true)}>
+						Посмотреть QR-код
+					</Button>
+				) : null}
 				<Button
 					type="button"
 					size="sm"
@@ -772,30 +804,42 @@ export function TransactionForm({
 			) : null}
 		</Stack>
 	) : (
-		<Group gap="xs" justify="space-between">
+		<Group gap="xs" justify="space-between" wrap="wrap">
 			<Button type="button" variant="subtle" px={0} onClick={() => setReceiptOpen(true)}>
 				Чек ▸ {receiptStatus}
 			</Button>
-			{hasReceipt || form.values.fn ? (
-				<Button
-					type="button"
-					variant="light"
-					size="compact-sm"
-					onClick={() => {
-						if (hasReceipt) {
-							setReceiptOpened(true);
-							return;
-						}
-						setReceiptOpen(true);
-					}}
-				>
-					Посмотреть чек
-				</Button>
-			) : (
-				<Button type="button" variant="light" size="compact-sm" onClick={() => setQrOpened(true)}>
-					Сканировать
-				</Button>
-			)}
+			<Group gap="xs">
+				{receiptScanned ? (
+					<Button
+						type="button"
+						variant="light"
+						size="compact-sm"
+						onClick={() => setQrViewOpened(true)}
+					>
+						Посмотреть QR-код
+					</Button>
+				) : null}
+				{hasReceipt || form.values.fn ? (
+					<Button
+						type="button"
+						variant="light"
+						size="compact-sm"
+						onClick={() => {
+							if (hasReceipt) {
+								setReceiptOpened(true);
+								return;
+							}
+							setReceiptOpen(true);
+						}}
+					>
+						Посмотреть чек
+					</Button>
+				) : (
+					<Button type="button" variant="light" size="compact-sm" onClick={() => setQrOpened(true)}>
+						Сканировать
+					</Button>
+				)}
+			</Group>
 		</Group>
 	);
 
@@ -818,6 +862,7 @@ export function TransactionForm({
 									items={form.values.items}
 									categories={categoryOptions}
 									accountId={accountId}
+									currency={currencyLabel}
 									onChange={(items) => form.setFieldValue('items', items)}
 									onApplyTotal={(total) => form.setFieldValue('amount', total)}
 									disabled={loading}
@@ -857,6 +902,11 @@ export function TransactionForm({
 				opened={qrOpened}
 				onClose={() => setQrOpened(false)}
 				onParsed={applyQrData}
+			/>
+			<QrViewModal
+				opened={qrViewOpened}
+				onClose={() => setQrViewOpened(false)}
+				payload={fiscalQr}
 			/>
 			<Modal
 				opened={receiptOpened}

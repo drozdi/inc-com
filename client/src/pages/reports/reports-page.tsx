@@ -2,6 +2,7 @@ import { useAccountsQuery, useEnumsTypeAccount } from '@/entities/account';
 import { api } from '@/shared/api';
 import { AccountSelect } from '@/shared/lib/account-select';
 import { buildAccountSelectOptions } from '@/shared/lib/format-account-select-label';
+import { formatBalance, formatMoney } from '@/shared/utils/number-format';
 import { Template } from '@/layouts';
 import { Alert, Button, Group, SegmentedControl, Select, Stack, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
@@ -93,6 +94,19 @@ export function ReportsPage() {
 		fact: Number(row.total),
 		plan: Number(report?.plan.find((item) => item.categoryId === row.categoryId)?.plannedSum ?? 0),
 	}));
+	const selectedAccount = (accounts.data?.items ?? []).find(
+		(account) => String(account.id) === accountId,
+	);
+	const currencies = [
+		...new Set(
+			(accounts.data?.items ?? [])
+				.map((account) => account.currency?.trim())
+				.filter((currency): currency is string => Boolean(currency)),
+		),
+	];
+	const reportCurrency = selectedAccount?.currency ?? (currencies.length === 1 ? currencies[0] : null);
+	const formatReportValue = (value: number | string) =>
+		reportCurrency ? formatMoney(value, reportCurrency) : formatBalance(value);
 
 	return (
 		<>
@@ -162,7 +176,7 @@ export function ReportsPage() {
 								<Cell key={row.name} fill={COLORS[index % COLORS.length]} />
 							))}
 						</Pie>
-						<Tooltip />
+						<Tooltip formatter={(value) => formatReportValue(Number(value))} />
 						<Legend />
 					</PieChart>
 				</ResponsiveContainer>
@@ -170,8 +184,8 @@ export function ReportsPage() {
 					<LineChart data={months}>
 						<CartesianGrid strokeDasharray="3 3" />
 						<XAxis dataKey="month" />
-						<YAxis />
-						<Tooltip />
+						<YAxis tickFormatter={(value) => formatBalance(Number(value))} width={72} />
+						<Tooltip formatter={(value) => formatReportValue(Number(value))} />
 						<Line dataKey="fact" stroke="#228be6" />
 					</LineChart>
 				</ResponsiveContainer>
@@ -179,8 +193,8 @@ export function ReportsPage() {
 					<BarChart data={planFact}>
 						<CartesianGrid strokeDasharray="3 3" />
 						<XAxis dataKey="name" />
-						<YAxis />
-						<Tooltip />
+						<YAxis tickFormatter={(value) => formatBalance(Number(value))} width={72} />
+						<Tooltip formatter={(value) => formatReportValue(Number(value))} />
 						<Legend />
 						<Bar dataKey="plan" fill="#868e96" />
 						<Bar dataKey="fact" fill="#40c057" />
