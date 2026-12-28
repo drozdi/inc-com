@@ -151,8 +151,8 @@ class FnsReceiptService
             'fpd' => $overrides['fpd'] ?? $transaction->getFpd(),
             'amount' => $overrides['amount'] ?? $transaction->getAmount(),
             'date' => $overrides['date'] ?? $transaction->getDate()?->format(\DateTimeInterface::ATOM),
-            't' => $overrides['t'] ?? null,
-            'n' => $overrides['n'] ?? null,
+            't' => $overrides['t'] ?? $this->fiscalParamFromQr($transaction->getReceiptQr(), 't'),
+            'n' => $overrides['n'] ?? $this->fiscalParamFromQr($transaction->getReceiptQr(), 'n'),
             'type' => $overrides['type'] ?? $transaction->getType()->value,
         ];
         $fillItems = filter_var($overrides['fill_items'] ?? false, FILTER_VALIDATE_BOOLEAN);
@@ -246,18 +246,53 @@ class FnsReceiptService
         $qr = $this->fiscalQrBuilder->build($fields);
         $ticket = $this->loadTicket($user, $qr);
 
-        $message = $ticket['statusDescription'] ?? null;
+        $status = isset($ticket['status']) ? (int) $ticket['status'] : null;
+        $items = (new ReceiptJsonParser())->extractItems($ticket);
+        if (null !== $status && 2 !== $status && [] === $items && !$this->ticketHasReceipt($ticket)) {
+            throw new BadRequestHttpException($this->ticketStatusMessage($status));
+        }
 
-        $items = is_array($ticket) ? (new ReceiptJsonParser())->extractItems($ticket) : [];
+        $message = $ticket['statusDescription'] ?? null;
 
         return [
             'check' => [
-                'code' => isset($ticket['status']) ? (int) $ticket['status'] : 200,
+                'code' => $status ?? 200,
                 'message' => is_string($message) ? $message : null,
             ],
             'ticket' => $ticket,
             'items' => $items,
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $ticket
+     */
+    private function ticketHasReceipt(array $ticket): bool
+    {
+        return isset($ticket['ticket']) || isset($ticket['document']) || isset($ticket['items']);
+    }
+
+    private function ticketStatusMessage(int $status): string
+    {
+        return match ($status) {
+            0, 1, 3, 5 => 'Чек ещё не готов. Повторите через несколько секунд.',
+            8 => 'Чек корректен, но ещё не поступил в хранилище ФНС. Повторите позже.',
+            9 => 'ФНС не смогла получить чек. Повторите позже.',
+            15 => 'Это не кассовый чек или БСО.',
+            default => 'Не удалось получить чек из ФНС.',
+        };
+    }
+
+    private function fiscalParamFromQr(?string $qr, string $key): ?string
+    {
+        if (null === $qr || '' === trim($qr)) {
+            return null;
+        }
+        $query = str_contains($qr, '?') ? (string) parse_url($qr, PHP_URL_QUERY) : $qr;
+        parse_str($query, $params);
+        $value = isset($params[$key]) && is_scalar($params[$key]) ? trim((string) $params[$key]) : '';
+
+        return '' !== $value ? $value : null;
     }
 
     /**

@@ -1,5 +1,4 @@
 import { useStoreUserProfile } from '@/entities/user';
-import { Template } from '@/layouts';
 import { Loading } from '@/shared/ui';
 import { Button, Group, PasswordInput, Stack, TextInput, Title } from '@mantine/core';
 import { isEmail, isNotEmpty, useForm } from '@mantine/form';
@@ -134,26 +133,24 @@ export function PersonalForm({ part = 'all' }: { part?: 'all' | 'profile' | 'pas
 						required
 						{...profileForm.getInputProps('email')}
 					/>
-					<Template.Footer>
-						<Group>
-							<Button
-								color="green"
-								loading={isLoading}
-								onClick={() =>
-									profileForm.onSubmit(handleSaveProfileNavigate)()
-								}
-							>
-								Сохранить
-							</Button>
-							<Button
-								type="submit"
-								loading={isLoading}
-								onClick={() => profileForm.onSubmit(handleSaveProfile)()}
-							>
-								Применить
-							</Button>
-						</Group>
-					</Template.Footer>
+					<Group>
+						<Button
+							color="green"
+							loading={isLoading}
+							onClick={() =>
+								profileForm.onSubmit(handleSaveProfileNavigate)()
+							}
+						>
+							Сохранить
+						</Button>
+						<Button
+							type="submit"
+							loading={isLoading}
+							onClick={() => profileForm.onSubmit(handleSaveProfile)()}
+						>
+							Применить
+						</Button>
+					</Group>
 				</Stack>}
 
 				{part === 'profile' ? null : <Stack

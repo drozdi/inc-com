@@ -71,7 +71,24 @@ final class MobileFnsClient
             throw new MobileFnsException('ФНС не вернула идентификатор чека');
         }
 
-        return $this->get('/v2/tickets/'.rawurlencode($id), $deviceId, $sessionId);
+        $path = '/v2/tickets/'.rawurlencode($id);
+        $ticket = [];
+        for ($attempt = 0; $attempt < 8; ++$attempt) {
+            if ($attempt > 0) {
+                usleep(800000);
+            }
+            $ticket = $this->get($path, $deviceId, $sessionId, true);
+            $status = isset($ticket['status']) ? (int) $ticket['status'] : null;
+            if ($this->ticketReady($ticket, $status)) {
+                return $ticket;
+            }
+            $failure = $this->ticketFailureMessage($status);
+            if (null !== $failure) {
+                throw new MobileFnsException($failure);
+            }
+        }
+
+        throw new MobileFnsException('Чек ещё не готов. Повторите через несколько секунд.');
     }
 
     /**
@@ -96,9 +113,9 @@ final class MobileFnsClient
     /**
      * @return array<string, mixed>
      */
-    private function get(string $path, string $deviceId, string $sessionId): array
+    private function get(string $path, string $deviceId, string $sessionId, bool $allowEmpty = false): array
     {
-        return $this->request('GET', $path, null, $this->headers($deviceId, $sessionId), false);
+        return $this->request('GET', $path, null, $this->headers($deviceId, $sessionId), $allowEmpty);
     }
 
     /**
@@ -189,7 +206,7 @@ final class MobileFnsClient
         }
 
         if (!is_array($data)) {
-            if ($allowEmpty && in_array($status, [200, 204], true)) {
+            if ($allowEmpty && in_array($status, [200, 202, 204], true)) {
                 return [];
             }
 
@@ -269,5 +286,35 @@ final class MobileFnsClient
             'sessionId' => $sessionId,
             'refresh_token' => $refreshToken,
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $ticket
+     */
+    private function ticketReady(array $ticket, ?int $status): bool
+    {
+        if (2 === $status) {
+            return true;
+        }
+        if (null !== $this->ticketFailureMessage($status) || $this->ticketPending($status)) {
+            return false;
+        }
+
+        return isset($ticket['ticket']) || isset($ticket['document']) || isset($ticket['items']);
+    }
+
+    private function ticketPending(?int $status): bool
+    {
+        return null === $status || in_array($status, [0, 1, 3, 5], true);
+    }
+
+    private function ticketFailureMessage(?int $status): ?string
+    {
+        return match ($status) {
+            8 => 'Чек корректен, но ещё не поступил в хранилище ФНС. Повторите позже.',
+            9 => 'ФНС не смогла получить чек. Повторите позже.',
+            15 => 'Это не кассовый чек или БСО.',
+            default => null,
+        };
     }
 }
