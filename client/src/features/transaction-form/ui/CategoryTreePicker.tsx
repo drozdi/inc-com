@@ -110,6 +110,7 @@ export function CategoryTreePicker({
 		}
 		return ids;
 	}, [ordered]);
+	const showClear = Boolean(clearable && value && !disabled);
 	const visible = useMemo(() => {
 		const byId = new Map(ordered.map((row) => [row.option.value, row.option]));
 		return ordered.filter(({ option }) => {
@@ -174,6 +175,7 @@ export function CategoryTreePicker({
 					component="button"
 					type="button"
 					pointer
+					aria-label={label ?? 'Статья'}
 					label={label}
 					required={required}
 					disabled={disabled}
@@ -185,8 +187,8 @@ export function CategoryTreePicker({
 						}
 					}}
 					rightSection={
-						<Group gap={2} wrap="nowrap">
-							{clearable && value && !disabled ? (
+						<Group gap={0} wrap="nowrap" justify="center" w="100%">
+							{showClear ? (
 								<CloseButton
 									size="sm"
 									aria-label="Очистить статью"
@@ -200,6 +202,7 @@ export function CategoryTreePicker({
 							<TbChevronDown size={16} />
 						</Group>
 					}
+					rightSectionWidth={showClear ? 52 : undefined}
 					rightSectionPointerEvents="all"
 				>
 					{selected ? (

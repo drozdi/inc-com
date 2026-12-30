@@ -97,7 +97,7 @@ export function BudgetPage() {
 	return (
 		<>
 			<Template.Title>Бюджет</Template.Title>
-			<Stack maw={720}>
+			<Stack maw={720} mx="auto">
 				<AccountSelect
 					aria-label="Счёт"
 					placeholder="Счёт"

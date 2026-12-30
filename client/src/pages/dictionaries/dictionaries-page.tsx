@@ -68,6 +68,7 @@ export function DictionariesPage({ activeTab }: { activeTab: 'categories' | 'ite
 	return (
 		<>
 			<Template.Title>Справочники</Template.Title>
+			<Stack maw={960} mx="auto">
 			<Tabs value={activeTab} onChange={handleTabChange}>
 				<Tabs.List>
 					<Tabs.Tab value="categories">Статьи</Tabs.Tab>
@@ -116,6 +117,7 @@ export function DictionariesPage({ activeTab }: { activeTab: 'categories' | 'ite
 					<ItemsListPage embedded />
 				</Tabs.Panel>
 			</Tabs>
+			</Stack>
 		</>
 	);
 }

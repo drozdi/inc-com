@@ -17,7 +17,7 @@ export function BalanceSummaryWidget() {
 	}
 
 	return (
-		<Stack gap={2} mb="md" maw={640}>
+		<Stack gap={2} mb="md" maw={640} mx="auto">
 			<Text size="xs" c="dimmed">
 				Все счета
 			</Text>

@@ -95,7 +95,7 @@ export function AccountForm({ id }: AccountFormProps) {
 	}
 
 	return (
-		<Stack>
+		<Stack maw={640} mx="auto">
 			<TextInput
 				label="Название счета"
 				placeholder="Название счета"

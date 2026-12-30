@@ -376,7 +376,7 @@ export function TransferForm({
 	return (
 		<>
 		<form id="transfer-form" onSubmit={form.onSubmit(handleSubmit)}>
-			<Stack>
+			<Stack maw={640} mx="auto">
 			<AccountSelect
 				label="Счёт списания"
 				data={fromAccountOptions}

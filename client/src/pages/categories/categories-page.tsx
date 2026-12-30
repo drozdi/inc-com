@@ -36,7 +36,7 @@ export function CategoriesPage({
 	return (
 		<>
 			{embedded ? null : <Template.Title>Статьи</Template.Title>}
-			<Stack gap="md">
+			<Stack gap="md" maw={embedded ? undefined : 960} mx={embedded ? undefined : 'auto'}>
 				<Group align="center" wrap="wrap" gap="sm">
 					{toolbarStart}
 					<SegmentedControl

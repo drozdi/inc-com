@@ -16,6 +16,7 @@ import {
 import { keepPreviousData } from '@tanstack/react-query';
 import { useMemo, useRef } from 'react';
 import { FiPlus, FiTrash2 } from 'react-icons/fi';
+import { categoryMatchKeywords, pickCategoryIdForName } from '@/shared/lib/match-category-by-name';
 import type { ArticleOption } from '../lib/category-tree';
 import { CategoryTreePicker } from './CategoryTreePicker';
 
@@ -56,15 +57,7 @@ function catalogLabel(item: { name: string; unit: string | null }): string {
 }
 
 function keywordsOf(category: ArticleOption | undefined): string[] {
-	const words = (category?.keywords ?? '')
-		.split(/[,;\n]+/)
-		.map((part) => part.trim().toLowerCase())
-		.filter(Boolean);
-	const label = category?.label.trim().toLowerCase() ?? '';
-	if (label) {
-		words.push(label);
-	}
-	return words;
+	return category ? categoryMatchKeywords(category) : [];
 }
 
 function matchesArticle(name: string, category: ArticleOption | undefined): boolean {
@@ -126,7 +119,18 @@ function TransactionItemRow({
 	}, [category, itemsData?.items, trimmedSearch]);
 
 	function commitName(value: string) {
-		onUpdate({ itemId: 0, name: value, itemName: value });
+		const patch: Partial<ITransactionCreateItem> = {
+			itemId: 0,
+			name: value,
+			itemName: value,
+		};
+		if (!item.categoryId) {
+			const matched = pickCategoryIdForName(value, categories);
+			if (matched) {
+				patch.categoryId = matched;
+			}
+		}
+		onUpdate(patch);
 	}
 
 	return (
@@ -138,8 +142,9 @@ function TransactionItemRow({
 					value={item.categoryId ? String(item.categoryId) : null}
 					onChange={(val) => onUpdate({ categoryId: val ? Number(val) : undefined })}
 					placeholder="Статья"
-					clearable
+					required
 					disabled={disabled}
+					error={item.categoryId ? undefined : 'Укажите статью'}
 				/>
 			</Box>
 			<Box style={{ flex: 1.4, minWidth: 0 }}>
@@ -154,6 +159,9 @@ function TransactionItemRow({
 							itemId: catalogItem.id,
 							name: catalogItem.name,
 							itemName: catalogItem.name,
+							...(!item.categoryId
+								? { categoryId: pickCategoryIdForName(catalogItem.name, categories) }
+								: {}),
 						});
 						combobox.closeDropdown();
 					}}

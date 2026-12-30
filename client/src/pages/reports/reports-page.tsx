@@ -111,7 +111,7 @@ export function ReportsPage() {
 	return (
 		<>
 			<Template.Title>Отчёты</Template.Title>
-			<Stack>
+			<Stack maw={960} mx="auto">
 				<Group>
 					<AccountSelect
 						aria-label="Счёт"

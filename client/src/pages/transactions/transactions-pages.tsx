@@ -5,6 +5,7 @@ import {
 } from '@/entities/account';
 import type { TransactionType } from '@/entities/transaction';
 import { TransactionForm } from '@/features/transaction-form';
+import { CategoryTreePicker } from '@/features/transaction-form/ui/CategoryTreePicker';
 import { TransferForm } from '@/features/transfer-form';
 import { Template } from '@/layouts';
 import {
@@ -32,8 +33,8 @@ import {
 	CloseButton,
 	Collapse,
 	Group,
+	Box,
 	SegmentedControl,
-	Select,
 	Stack,
 	Text,
 	TextInput,
@@ -296,10 +297,14 @@ export function TransactionsListPage() {
 		{ enabled: (accountId ?? 0) > 0 },
 	);
 	const categoryOptions = [
-		{ value: '', label: 'Все статьи' },
+		{ value: '', label: 'Все статьи', isDefault: true },
 		...(journalCategories.data?.items ?? []).map((category) => ({
 			value: String(category.id),
 			label: category.label,
+			keywords: category.keywords,
+			isDefault: category.isDefault,
+			parentId: category.parentId,
+			sort: category.sort,
 		})),
 	];
 	const filtersActive = Boolean(
@@ -445,20 +450,19 @@ export function TransactionsListPage() {
 								]}
 							/>
 							{(accountId ?? 0) > 0 ? (
-								<Select
-									aria-label="Статья"
-									data={categoryOptions}
-									value={draft.category ?? ''}
-									clearable
-									searchable
-									placeholder="Все статьи"
-									onChange={(value) =>
-										setJournalParams({
-											category: value && value !== '' ? value : null,
-										})
-									}
-									w={{ base: '100%', sm: 240 }}
-								/>
+								<Box w={{ base: '100%', sm: 240 }}>
+									<CategoryTreePicker
+										data={categoryOptions}
+										value={draft.category ?? ''}
+										clearable
+										placeholder="Все статьи"
+										onChange={(value) =>
+											setJournalParams({
+												category: value && value !== '' ? value : null,
+											})
+										}
+									/>
+								</Box>
 							) : null}
 							{isSharedAccount ? (
 								<SegmentedControl
@@ -580,7 +584,7 @@ export function TransactionCreatePage() {
 	return (
 		<>
 			<Template.Title>Новая операция</Template.Title>
-			<Stack gap="md" maw={640}>
+			<Stack gap="md" maw={640} mx="auto">
 				<SegmentedControl
 					value={kind}
 					onChange={switchKind}

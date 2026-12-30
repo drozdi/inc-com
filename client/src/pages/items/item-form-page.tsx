@@ -67,7 +67,7 @@ export function ItemFormPage() {
 	return (
 		<>
 			<Template.Title>{isEdit ? 'Редактирование товара' : 'Новый товар'}</Template.Title>
-			<Stack gap="md" maw={480}>
+			<Stack gap="md" maw={480} mx="auto">
 				<TextInput
 					aria-label="Название"
 					placeholder="Название"

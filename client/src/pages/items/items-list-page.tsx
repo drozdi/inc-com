@@ -75,7 +75,7 @@ export function ItemsListPage({ embedded = false }: { embedded?: boolean }) {
 	return (
 		<>
 			{embedded ? null : <Template.Title>Товары</Template.Title>}
-			<Stack gap="md">
+			<Stack gap="md" maw={embedded ? undefined : 960} mx={embedded ? undefined : 'auto'}>
 				<Group justify="space-between" align="center" wrap="wrap">
 					<Group align="center" wrap="wrap">
 						<TableSearch

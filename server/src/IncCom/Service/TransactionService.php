@@ -126,6 +126,10 @@ class TransactionService
                 $product = $this->findOrCreateProduct($author, $row['name']);
                 $itemsPayload[] = [
                     'item' => $product,
+                    'categoryId' => $this->categoryCatalog->defaultFor(
+                        $transaction->getAccount(),
+                        $transaction->getType()->value,
+                    )->getId(),
                     'quantity' => $row['quantity'],
                     'price' => $row['price'],
                 ];
@@ -242,6 +246,10 @@ class TransactionService
             $this->syncItems($transaction, [[
                 'sum' => (string) $data['amount'],
                 'source' => 'manual',
+                'categoryId' => $this->categoryCatalog->defaultFor(
+                    $transaction->getAccount(),
+                    $transaction->getType()->value,
+                )->getId(),
             ]], $author);
         }
 
@@ -373,7 +381,7 @@ class TransactionService
             }
         }
 
-        return $this->categoryCatalog->defaultFor($transaction->getAccount(), $transaction->getType()->value);
+        throw new \InvalidArgumentException('Укажите статью для каждой позиции');
     }
 
     private function resolveCategory(mixed $category): ?Category

@@ -20,7 +20,6 @@ import { formatBalance, formatMoney } from '@/shared/utils/number-format';
 import {
 	ActionIcon,
 	Alert,
-	Anchor,
 	Badge,
 	Box,
 	Button,
@@ -36,9 +35,9 @@ import {
 } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type MouseEvent } from 'react';
 import { TbTrash } from 'react-icons/tb';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { transactionNewUrl } from '@/shared/lib/transaction-url';
 
 interface TransactionTableWidgetProps {
@@ -239,11 +238,14 @@ function showsItemBreakdown(transaction: ITransaction): boolean {
 }
 
 function goodsLabel(item: ITransactionItem): string {
-	return (
-		item.itemName?.trim() ||
-		item.name?.trim() ||
-		(item.itemId ? `Товар #${item.itemId}` : 'Позиция')
-	);
+	if (item.itemId) {
+		return (
+			item.itemName?.trim() ||
+			item.name?.trim() ||
+			`Товар #${item.itemId}`
+		);
+	}
+	return articleLabel(item);
 }
 
 function articleLabel(item: ITransactionItem): string {
@@ -544,19 +546,20 @@ function TransactionAmountCell({
 						Чек
 					</Badge>
 				) : null}
-				<Anchor
-					component={Link}
-					to={getTransactionEditPath(transaction)}
+				<Text
 					fw={600}
 					style={{
 						color: amountTone(transaction.type, transaction.transferId !== null),
 					}}
 				>
 					{amountText}
-				</Anchor>
+				</Text>
 			</Group>
 			{showItems ? (
-				<>
+				<Box
+					onClick={(event) => event.stopPropagation()}
+					onMouseDown={(event) => event.stopPropagation()}
+				>
 					<UnstyledButton
 						type="button"
 						aria-expanded={opened}
@@ -582,7 +585,7 @@ function TransactionAmountCell({
 							))}
 						</Stack>
 					</Collapse>
-				</>
+				</Box>
 			) : null}
 		</Stack>
 	);
@@ -612,7 +615,10 @@ function DeleteOperationButton({ onDelete }: { onDelete: () => void }) {
 			variant="subtle"
 			color="gray"
 			aria-label="Удалить"
-			onClick={onDelete}
+			onClick={(event: MouseEvent<HTMLButtonElement>) => {
+				event.stopPropagation();
+				onDelete();
+			}}
 		>
 			<TbTrash size={16} />
 		</ActionIcon>
@@ -668,9 +674,18 @@ function TransactionJournalRow({
 			: null,
 	].filter((part): part is string => Boolean(part));
 	const marker = accountColor ?? transaction.transferCounterparty?.accountColor ?? '#adb5bd';
+	const navigate = useNavigate();
 
 	return (
-		<Group justify="space-between" align="center" wrap="nowrap" gap="sm" py={8}>
+		<Group
+			justify="space-between"
+			align="center"
+			wrap="nowrap"
+			gap="sm"
+			py={8}
+			onClick={() => navigate(getTransactionEditPath(transaction))}
+			style={{ cursor: 'pointer' }}
+		>
 			<Group gap="sm" wrap="nowrap" align="center" style={{ flex: 1, minWidth: 0 }}>
 				<ThemeIcon size={36} radius="xl" variant="filled" style={{ background: marker }}>
 					<AccountColorDot color="#fff" size={8} />
@@ -838,9 +853,18 @@ function TransferPairJournalRow({
 	const editPath = transferId
 		? `/transfer/${transferId}/edit`
 		: getTransactionEditPath(outgoing);
+	const navigate = useNavigate();
 
 	return (
-		<Group justify="space-between" align="center" wrap="nowrap" gap="sm" py={8}>
+		<Group
+			justify="space-between"
+			align="center"
+			wrap="nowrap"
+			gap="sm"
+			py={8}
+			onClick={() => navigate(editPath)}
+			style={{ cursor: 'pointer' }}
+		>
 			<Group gap="sm" wrap="nowrap" align="center" style={{ flex: 1, minWidth: 0 }}>
 				<ThemeIcon
 					size={36}
@@ -865,14 +889,14 @@ function TransferPairJournalRow({
 						Чек
 					</Badge>
 				) : null}
-				<Anchor component={Link} to={editPath} fw={600} c="gray.7">
+				<Text fw={600} c="gray.7">
 					{formatTransferAmount(
 						formatBalance(outgoing.amount),
 						'none',
 						currencies.from,
 						currencies.to,
 					)}
-				</Anchor>
+				</Text>
 				<DeleteOperationButton onDelete={onDelete} />
 			</Group>
 		</Group>

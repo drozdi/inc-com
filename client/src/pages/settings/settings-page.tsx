@@ -99,7 +99,7 @@ export function SettingsPage() {
 	return (
 		<>
 			<Template.Title>Настройки</Template.Title>
-			<Stack gap="md" maw={720}>
+			<Stack gap="md" maw={720} mx="auto">
 				<Select
 					aria-label="Раздел настроек"
 					data={SECTIONS}

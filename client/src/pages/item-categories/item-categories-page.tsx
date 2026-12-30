@@ -32,7 +32,7 @@ export function ItemCategoriesPage() {
 	return (
 		<>
 			<Template.Title>Категории товаров</Template.Title>
-			<Stack gap="lg">
+			<Stack gap="lg" maw={960} mx="auto">
 				<form onSubmit={form.onSubmit(handleAdd)}>
 					<Stack gap="sm">
 						<Group align="flex-end" wrap="wrap">

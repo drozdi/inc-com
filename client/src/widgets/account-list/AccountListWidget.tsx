@@ -287,7 +287,7 @@ export function AccountListWidget() {
 	}
 
 	return (
-		<Stack gap="md" maw={720}>
+		<Stack gap="md" maw={720} mx="auto">
 			{TYPE_ORDER.map((type) => {
 				const rows = groups.get(type);
 				if (!rows?.length) {

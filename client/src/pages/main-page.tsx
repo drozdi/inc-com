@@ -52,7 +52,7 @@ export function MainPage() {
 	return (
 		<>
 			<Template.Title>Обзор</Template.Title>
-			<Stack gap="lg" maw={720}>
+			<Stack gap="lg" maw={720} mx="auto">
 				<Group>
 					{(data?.balances ?? []).map((row) => (
 						<Text key={row.currency} fw={600}>

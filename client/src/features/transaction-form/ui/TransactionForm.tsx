@@ -54,10 +54,23 @@ import { isNotEmpty, useForm } from '@mantine/form';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { TbQrcode } from 'react-icons/tb';
+import { pickCategoryIdForName } from '@/shared/lib/match-category-by-name';
 import { uniqueByValue } from '@/shared/lib/unique-by-value';
 import { CategoryTreePicker } from './CategoryTreePicker';
 import { TransactionItemsEditor } from './TransactionItemsEditor';
 import classes from './transaction-form.module.css';
+
+function formatPointCount(count: number): string {
+	const mod10 = count % 10;
+	const mod100 = count % 100;
+	if (mod10 === 1 && mod100 !== 11) {
+		return `${count} пункт`;
+	}
+	if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+		return `${count} пункта`;
+	}
+	return `${count} пунктов`;
+}
 
 interface TransactionFormValues {
 	type: TransactionType;
@@ -121,7 +134,7 @@ export function TransactionForm({
 	const [qrViewOpened, setQrViewOpened] = useState(false);
 	const [receiptJson, setReceiptJson] = useState<Record<string, unknown> | null>(null);
 	const [receiptOpened, setReceiptOpened] = useState(false);
-	const [receiptOpen, setReceiptOpen] = useState(searchParams.get('scan') === '1');
+	const [receiptOpen, setReceiptOpen] = useState(false);
 	const [requisitesOpen, setRequisitesOpen] = useState(false);
 	const [itemsOpen, setItemsOpen] = useState(false);
 	const navigate = useNavigate();
@@ -298,10 +311,9 @@ export function TransactionForm({
 				})),
 			});
 			setReceiptJson(transactionData.receiptJson ?? null);
-			setItemsOpen(transactionData.items.length > 0);
-			if (transactionData.hasReceipt || transactionData.fn) {
-				setReceiptOpen(true);
-			}
+			setItemsOpen(false);
+			setReceiptOpen(false);
+			setRequisitesOpen(false);
 			return;
 		}
 
@@ -348,7 +360,7 @@ export function TransactionForm({
 				};
 			}),
 		);
-		setItemsOpen(true);
+		setItemsOpen(false);
 	}, [id, transactionData, categoriesData]);
 
 	function applyQrData(data: ParsedFiscalQr) {
@@ -361,7 +373,9 @@ export function TransactionForm({
 		if (data.date) form.setFieldValue('date', toFormDate(data.date));
 		if (data.amount) form.setFieldValue('amount', Number(data.amount));
 		form.setFieldValue('isManualAmount', true);
-		setReceiptOpen(true);
+		setReceiptOpen(false);
+		setItemsOpen(false);
+		setRequisitesOpen(false);
 	}
 
 	function buildReceiptPayload(): FnsReceiptPayload {
@@ -381,32 +395,7 @@ export function TransactionForm({
 	}
 
 	function categoryIdForReceiptName(name: string | undefined): number | undefined {
-		const haystack = (name ?? '').toLowerCase();
-		let best: { id: number; length: number } | null = null;
-		for (const category of categoriesData?.items ?? []) {
-			if (category.type !== type || category.isDefault) {
-				continue;
-			}
-			const words = (category.keywords ?? '')
-				.split(/[,;\n]/)
-				.map((word) => word.trim().toLowerCase())
-				.filter(Boolean);
-			const label = category.label.trim().toLowerCase();
-			if (label) {
-				words.push(label);
-			}
-			for (const word of words) {
-				if (haystack.includes(word) && (best === null || word.length > best.length)) {
-					best = { id: category.id, length: word.length };
-				}
-			}
-		}
-		if (best) {
-			return best.id;
-		}
-		return (categoriesData?.items ?? []).find(
-			(category) => category.type === type && category.isDefault,
-		)?.id;
+		return pickCategoryIdForName(name, categoriesData?.items ?? [], type);
 	}
 
 	function applyReceiptItems(
@@ -431,8 +420,9 @@ export function TransactionForm({
 			);
 		}
 		setReceiptJson(ticket);
-		setReceiptOpen(true);
-		setItemsOpen(true);
+		setReceiptOpen(false);
+		setItemsOpen(false);
+		setRequisitesOpen(false);
 	}
 
 	async function handleCheckReceipt() {
@@ -488,13 +478,9 @@ export function TransactionForm({
 				)
 				.map((item) => {
 					const name = item.name?.trim() || item.itemName?.trim() || '';
-					const categoryId =
-						item.categoryId ??
-						categoryIdForReceiptName(name) ??
-						fallbackCategoryId;
 					return {
 						itemId: item.itemId,
-						categoryId,
+						categoryId: item.categoryId ?? null,
 						source: item.source ?? 'manual',
 						name,
 						itemName: item.itemName,
@@ -544,6 +530,15 @@ export function TransactionForm({
 	}
 
 	async function handleSubmit(values: TransactionFormValues, stay = false) {
+		if (isExpense && values.items.length > 0) {
+			const missingCategory = values.items.some((item) => !item.categoryId);
+			if (missingCategory) {
+				setItemsOpen(true);
+				notification.error('Ошибка', 'Укажите статью для каждой позиции');
+				return;
+			}
+		}
+
 		const payload = buildPayload(values);
 
 		if (isExpense) {
@@ -631,6 +626,7 @@ export function TransactionForm({
 		(accountsData?.items ?? []).find((account) => String(account.id) === form.values.accountId)
 			?.currency || '₽';
 	const receiptStatus = hasReceipt ? 'позиции загружены' : form.values.fn ? 'QR прочитан' : 'нет чека';
+	const itemsCountLabel = formatPointCount(form.values.items.length);
 	const fiscalQr = buildFiscalQr({
 		fn: form.values.fn,
 		fd: form.values.fd,
@@ -846,17 +842,20 @@ export function TransactionForm({
 	return (
 		<>
 			<form id="transaction-form" className={classes['form']} onSubmit={form.onSubmit((values) => handleSubmit(values))}>
-				<Stack maw={640}>
+				<Stack maw={640} mx="auto">
 					{operationFields}
 					{isExpense ? receiptFields : null}
 					{isExpense ? (
 						itemsOpen ? (
 							<Stack gap="xs">
-								<Group justify="space-between">
+								<Group justify="space-between" wrap="nowrap">
 									<Text fw={600} size="sm">Состав покупки</Text>
-									<Button type="button" variant="subtle" size="compact-sm" onClick={() => setItemsOpen(false)}>
-										Свернуть
-									</Button>
+									<Group gap="xs" wrap="nowrap">
+										<Text size="sm" c="dimmed">{itemsCountLabel}</Text>
+										<Button type="button" variant="subtle" size="compact-sm" onClick={() => setItemsOpen(false)}>
+											Свернуть
+										</Button>
+									</Group>
 								</Group>
 								<TransactionItemsEditor
 									items={form.values.items}
@@ -869,9 +868,12 @@ export function TransactionForm({
 								/>
 							</Stack>
 						) : (
-							<Button type="button" variant="subtle" px={0} onClick={() => setItemsOpen(true)}>
-								Состав покупки ▸
-							</Button>
+							<Group justify="space-between" wrap="nowrap">
+								<Button type="button" variant="subtle" px={0} onClick={() => setItemsOpen(true)}>
+									Состав покупки ▸
+								</Button>
+								<Text size="sm" c="dimmed">{itemsCountLabel}</Text>
+							</Group>
 						)
 					) : null}
 					<Group>

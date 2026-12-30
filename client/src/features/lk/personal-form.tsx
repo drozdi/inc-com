@@ -97,7 +97,7 @@ export function PersonalForm({ part = 'all' }: { part?: 'all' | 'profile' | 'pas
 
 	return (
 		<Loading active={isLoading} keepMounted>
-			<Stack gap="xl">
+			<Stack gap="xl" maw={720} mx="auto">
 				{part === 'password' ? null : <Stack
 					component="form"
 					gap="md"

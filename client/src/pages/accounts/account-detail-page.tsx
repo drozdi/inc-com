@@ -2,7 +2,7 @@ import { useAccountQuery } from '@/entities/account';
 import { AccountForm } from '@/features/account/form';
 import { AccountParticipantsPanel } from '@/features/account-participants';
 import { Template } from '@/layouts';
-import { Loader, Tabs } from '@mantine/core';
+import { Loader, Stack, Tabs } from '@mantine/core';
 import { useParams, useSearchParams } from 'react-router-dom';
 
 export function AccountDetailPage() {
@@ -22,6 +22,7 @@ export function AccountDetailPage() {
 			<Template.Title>
 				{account?.label ? `Счёт: ${account.label}` : 'Счёт'}
 			</Template.Title>
+			<Stack maw={960} mx="auto">
 			<Tabs
 				value={tab}
 				onChange={(value) => setSearchParams({ tab: value ?? 'main' }, { replace: true })}
@@ -41,6 +42,7 @@ export function AccountDetailPage() {
 					/>
 				</Tabs.Panel>
 			</Tabs>
+			</Stack>
 		</>
 	);
 }

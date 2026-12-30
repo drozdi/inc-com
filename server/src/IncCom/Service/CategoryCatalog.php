@@ -75,20 +75,28 @@ final class CategoryCatalog
     {
         $needle = $this->normalize($name);
         $best = null;
+        $bestMatches = 0;
         $bestLength = 0;
         foreach ($this->categories->findBy(['account' => $account, 'type' => $type]) as $category) {
             if (!$category instanceof Category || $category->isDefault()) {
                 continue;
             }
+            $matches = 0;
+            $length = 0;
             foreach ($this->keywords($category) as $keyword) {
                 if ('' === $keyword || !str_contains($needle, $keyword)) {
                     continue;
                 }
-                $length = mb_strlen($keyword);
-                if ($length > $bestLength) {
-                    $best = $category;
-                    $bestLength = $length;
-                }
+                ++$matches;
+                $length += mb_strlen($keyword);
+            }
+            if (0 === $matches) {
+                continue;
+            }
+            if ($matches > $bestMatches || ($matches === $bestMatches && $length > $bestLength)) {
+                $best = $category;
+                $bestMatches = $matches;
+                $bestLength = $length;
             }
         }
 
@@ -123,8 +131,9 @@ final class CategoryCatalog
     {
         $raw = str_replace(["\r", ';'], ["\n", ','], (string) $category->getKeywords());
         $parts = preg_split('/[\n,]+/u', mb_strtolower($raw)) ?: [];
+        $parts[] = $category->getLabel();
 
-        return array_values(array_filter(array_map(fn (string $part): string => $this->normalize($part), $parts)));
+        return array_values(array_unique(array_filter(array_map(fn (string $part): string => $this->normalize($part), $parts))));
     }
 
     private function normalize(string $value): string

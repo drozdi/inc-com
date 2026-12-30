@@ -74,7 +74,7 @@ export function FnsSettingsPage({ hideTitle = false }: { hideTitle?: boolean }) 
 	return (
 		<>
 			{hideTitle ? null : <Template.Title>ФНС / проверка чеков</Template.Title>}
-			<Stack gap="md" maw={520}>
+			<Stack gap="md" maw={520} mx="auto">
 				<Text size="sm" c="dimmed">
 					Подтвердите телефон из приложения «Проверка чеков». Пароль не хранится: после SMS
 					остаётся только токен обновления сессии.
