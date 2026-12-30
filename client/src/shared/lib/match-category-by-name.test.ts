@@ -21,6 +21,14 @@ describe('match category by name', () => {
 		expect(pickCategoryIdForName('Молоко кефир творог 5%', categories, 'expense')).toBe(3);
 	});
 
+	it('matches keywords regardless of case', () => {
+		expect(pickCategoryIdForName('МОЛОКО КЕФИР ТВОРОГ 5%', categories, 'expense')).toBe(3);
+		expect(scoreCategoryMatch('КАФЕ ЛАТТЕ', categories[3])).toEqual({
+			matches: 2,
+			length: 'кафе'.length + 'латте'.length,
+		});
+	});
+
 	it('falls back to the default category when nothing matches', () => {
 		expect(pickCategoryIdForName('Неизвестный товар', categories, 'expense')).toBe(1);
 	});

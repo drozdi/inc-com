@@ -27,12 +27,14 @@ class ProductRepository extends \AbstractRepository
         unset($filters['user'], $filters['account'], $filters['category']);
 
         if (!empty($filters['search']) && is_string($filters['search'])) {
-            $search = '%'.addcslashes($filters['search'], '%_').'%';
-            $query->andWhere($query->expr()->orX(
-                $query->expr()->like($n.'.label', ':productSearch'),
-                $query->expr()->like($n.'.description', ':productSearch'),
-            ));
-            $query->setParameter('productSearch', $search);
+            $search = mb_strtolower(trim($filters['search']));
+            if ('' !== $search) {
+                $query->andWhere($query->expr()->orX(
+                    'LOWER(COALESCE('.$n.'.label, \'\')) LIKE :productSearch',
+                    'LOWER(COALESCE('.$n.'.description, \'\')) LIKE :productSearch',
+                ));
+                $query->setParameter('productSearch', '%'.addcslashes($search, '%_').'%');
+            }
             unset($filters['search']);
         }
 
